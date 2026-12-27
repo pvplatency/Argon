@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.qborder.argon.mixin",
+  "plugin": "dev.qborder.argon.mixin.ArgonMixinPlugin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    ${client_mixins}
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

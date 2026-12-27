@@ -1,0 +1,43 @@
+package dev.qborder.argon.mixin.blockentity.blockentity.bell;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BellBlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Coerce;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+import dev.qborder.argon.blockentity.registry.Registry;
+import dev.qborder.argon.blockentity.renderer.blockentity.ext.BlockEntityExt;
+import dev.qborder.argon.blockentity.renderer.misc.RenderModeManager;
+import dev.qborder.argon.blockentity.renderer.misc.RenderModeManager.RenderMode;
+
+@Mixin(BellBlockEntity.class)
+public abstract class BellBlockEntityMixin {
+
+    @Inject(method = "<init>", at = @At("TAIL"))
+    private void argonBe$init(CallbackInfo ci) {
+        BlockEntity be = (BlockEntity)(Object)this;
+        BlockEntityExt ext = (BlockEntityExt)be;
+
+        ext.argonBe$isSupported(Registry.isSupported("bell", be));
+    }
+
+    @Inject(method = "tick", at = @At("RETURN"))
+    private static void tick(final Level level, final BlockPos pos, final BlockState state, final BellBlockEntity entity, final @Coerce Object onResonationEnd, CallbackInfo ci) {
+        if (level != null && !level.isClientSide()) return;
+        BlockEntityExt ext = (BlockEntityExt)entity;
+        if(!ext.argonBe$isSupported() || !ext.argonBe$isEnabled()) return;
+        if(entity.shaking){
+            RenderModeManager.setRenderModeDelayed(ext, RenderMode.ENTITY, pos);
+        }
+        else{
+            RenderModeManager.setRenderModeDelayed(ext, RenderMode.TERRAIN, pos);
+        }
+    }
+}

@@ -1,0 +1,56 @@
+# gradle & stonecutter
+.gradle/
+.kotlin/
+build/
+build-jars/
+universal/
+versions/*/build/
+versions/*/.gradle/
+versions/*/.kotlin/
+.stonecutter/
+.fabric/
+
+# run & test dirs
+run/
+runs/
+
+# logs & jvm dumps
+hs_err_pid*.log
+replay_pid*.log
+*.log
+
+# ide
+.idea/*
+!.idea/scopes
+*.ipr
+*.iws
+*.iml
+.vscode/
+.settings/
+.metadata/
+.classpath
+.project
+bin/
+out/
+eclipse/
+*.launch
+
+# local caches & temp
+.temp/
+.cache/
+.mc-cache/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+
+# ai & local drafts
+.local/
+.ports/
+.gemini/
+.antigravity/
+.cursor/
+.agents/
+AGENTS.md
+CLAUDE.md
+modrinth-readme.md
