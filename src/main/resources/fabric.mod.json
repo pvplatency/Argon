@@ -8,6 +8,18 @@
     "${mod_author}"
   ],
   "license": "${license}",
+  "contact": {
+    "homepage": "https://github.com/pvplatency/Argon",
+    "sources": "https://github.com/pvplatency/Argon",
+    "issues": "https://github.com/pvplatency/Argon/issues"
+  },
+  "custom": {
+    "modmenu": {
+      "links": {
+        "modmenu.github_releases": "https://github.com/pvplatency/Argon/releases"
+      }
+    }
+  },
   "icon": "assets/${mod_id}/icon.png",
   "environment": "client",
   "entrypoints": {
