@@ -1,3 +1,5 @@
+import groovy.json.JsonSlurper
+import java.io.File
 import java.security.MessageDigest
 import java.util.HexFormat
 import org.gradle.api.tasks.bundling.Jar
@@ -168,9 +170,60 @@ val prepareUniversalResources = tasks.register("prepareUniversalResources") {
     }
 }
 
+val checkLangKeys = tasks.register("checkLangKeys") {
+    group = "verification"
+    val featuresFile = rootProject.file("src/main/java/dev/qborder/argon/cfg/ArgonFeatures.java")
+    val langFile = rootProject.file("src/main/resources/assets/argon/lang/en_us.json")
+    inputs.files(featuresFile, langFile)
+    doLast {
+        val featuresSrc = featuresFile.readText(Charsets.UTF_8)
+        val featureIdRegex = Regex("""Feature\.define\(\s*"([^"]+)"\s*,""")
+        val ids = featureIdRegex.findAll(featuresSrc).map { it.groupValues[1] }.toList()
+        check(ids.isNotEmpty()) { "No Feature.define(...) entries found in ${featuresFile.name}" }
+        @Suppress("UNCHECKED_CAST")
+        val langMap = JsonSlurper().parse(langFile, "UTF-8") as Map<String, Any?>
+        val missing = mutableListOf<String>()
+        for (id in ids) {
+            for (suffix in listOf("", ".summary", ".desc")) {
+                val key = "argon.feature.$id$suffix"
+                if (!langMap.containsKey(key)) {
+                    missing.add(key)
+                }
+            }
+        }
+        check(missing.isEmpty()) {
+            "Missing en_us.json keys for registered features: ${missing.joinToString(", ")}"
+        }
+    }
+}
+
+val copyUniversalToMods = tasks.register("copyUniversalToMods") {
+    group = "project"
+    val modId = rootProject.property("mod_id").toString()
+    val modVersion = rootProject.property("version").toString()
+    val jarName = "${modId}-26.x-${modVersion}.jar"
+    val srcJar = rootProject.layout.projectDirectory.file("universal/$jarName")
+    val targetDir = File("""C:\Users\luaud\AppData\Roaming\ModrinthApp\profiles\testing mods (2)\mods""")
+    doLast {
+        val jarFile = srcJar.asFile
+        if (!jarFile.isFile) {
+            logger.warn("universal jar not found at ${jarFile.absolutePath}, skipping copy")
+            return@doLast
+        }
+        if (!targetDir.isDirectory) {
+            logger.warn("testing mods dir not found at ${targetDir.absolutePath}, skipping copy")
+            return@doLast
+        }
+        val dst = targetDir.resolve(jarName)
+        jarFile.copyTo(dst, overwrite = true)
+        logger.lifecycle("copied $jarName to ${dst.absolutePath}")
+    }
+}
+
 val buildUniversalJar = tasks.register<Jar>("buildUniversalJar") {
     group = "project"
     dependsOn(compileUniversalBundle, prepareUniversalResources)
+    finalizedBy(copyUniversalToMods)
     val modId = rootProject.property("mod_id").toString()
     val modName = rootProject.property("mod_name").toString()
     val modVersion = rootProject.property("version").toString()
@@ -193,6 +246,7 @@ val buildUniversalJar = tasks.register<Jar>("buildUniversalJar") {
 
 tasks.register("chiseledBuild") {
     group = "project"
+    dependsOn(checkLangKeys)
     dependsOn(subprojects.map { "${it.path}:build" })
     finalizedBy(collectBuildJars, buildUniversalJar)
 }

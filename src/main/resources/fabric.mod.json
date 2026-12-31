@@ -15,6 +15,7 @@
   },
   "custom": {
     "modmenu": {
+      "summary": "Client-side rendering, chunk, entity, item, text, and startup optimizations.",
       "links": {
         "modmenu.github_releases": "https://github.com/pvplatency/Argon/releases"
       }
@@ -42,5 +43,14 @@
     "fabric-language-kotlin": ">=${fabric_kotlin_version}",
     "minecraft": "${minecraft_depends}",
     "java": ">=${java_version}"
+  },
+  "suggests": {
+    "modmenu": "*",
+    "sodium": "*"
+  },
+  "breaks": {
+    "optifine": "*",
+    "optifabric": "*",
+    "embeddium": "*"
   }
 }

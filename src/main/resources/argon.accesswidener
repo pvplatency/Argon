@@ -4,3 +4,4 @@ accessible class net/minecraft/client/gui/font/glyphs/BakedSheetGlyph$GlyphInsta
 accessible class net/minecraft/client/gui/font/providers/BitmapProvider$ImageDataHolder
 accessible field net/minecraft/client/gui/font/providers/BitmapProvider$ImageDataHolder image Lcom/mojang/blaze3d/platform/NativeImage;
 accessible method net/minecraft/client/Minecraft updateFontOptions ()V
+accessible class net/minecraft/world/level/chunk/PalettedContainer$Data

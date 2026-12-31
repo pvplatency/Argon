@@ -5,9 +5,11 @@ import dev.qborder.argon.cfg.ArgonBootstrap;
 import dev.qborder.argon.chunks.ChunkLoadConfig;
 import dev.qborder.argon.cfg.Feature;
 import dev.qborder.argon.cfg.FeatureRegistry;
+import dev.qborder.argon.cull.EntityCullConfig;
 import dev.qborder.argon.cull.LeafCullConfig;
 import dev.qborder.argon.locator.LocatorConfig;
 import dev.qborder.argon.pack.PackConfig;
+import dev.qborder.argon.save.BackgroundSaveConfig;
 import dev.qborder.argon.startup.StartupConfig;
 import dev.qborder.argon.text.TextConfig;
 import java.util.List;
@@ -23,9 +25,11 @@ public final class ArgonMixinPlugin implements IMixinConfigPlugin {
         ArgonBootstrap.init();
         AdvancementConfig.load();
         ChunkLoadConfig.load();
+        EntityCullConfig.load();
         LeafCullConfig.load();
         LocatorConfig.load();
         PackConfig.load();
+        BackgroundSaveConfig.load();
         StartupConfig.load();
         TextConfig.load();
     }
@@ -41,6 +45,18 @@ public final class ArgonMixinPlugin implements IMixinConfigPlugin {
         String shortName = dot >= 0 ? mixinClassName.substring(dot + 1) : mixinClassName;
         FabricLoader loader = FabricLoader.getInstance();
         if (mixinClassName.contains(".advancement.") && loader.isModLoaded("achiopt")) {
+            return false;
+        }
+        if (mixinClassName.contains(".chunks.engine.") && (!ChunkLoadConfig.enabled || loader.isModLoaded("c2me"))) {
+            return false;
+        }
+        if (mixinClassName.contains(".chunks.lighting.") && (loader.isModLoaded("scalablelux") || loader.isModLoaded("starlight") || loader.isModLoaded("c2me"))) {
+            return false;
+        }
+        if (mixinClassName.contains(".cull.EntityRenderDispatcherCullMixin") && loader.isModLoaded("entityculling")) {
+            return false;
+        }
+        if (mixinClassName.contains(".pregen.") && loader.isModLoaded("moonrise")) {
             return false;
         }
         if (shortName.startsWith("Sodium") && !loader.isModLoaded("sodium")) {
