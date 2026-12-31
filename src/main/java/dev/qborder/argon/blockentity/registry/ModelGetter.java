@@ -3,7 +3,7 @@ package dev.qborder.argon.blockentity.registry;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-import dev.qborder.argon.blockentity.BlockEntityCore;
+import dev.qborder.argon.cfg.ArgonLog;
 import dev.qborder.argon.blockentity.util.blockentity.DecoratedPotUtil;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.world.level.block.Block;
@@ -22,7 +22,7 @@ public class ModelGetter {
 
     public static void registerDefault(String group, ModelBuilder builder){
         if(!Registry.hasGroup(group)){
-            BlockEntityCore.LOGGER.error("An external mod tried registering a default model builder in a non existing group: {}", group);
+            ArgonLog.error("An external mod tried registering a default model builder in a non existing group: {}", group);
         }
         else{
             defaultModelBuilders.put(group, builder);

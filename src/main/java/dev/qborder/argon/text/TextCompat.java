@@ -1,6 +1,6 @@
 package dev.qborder.argon.text;
 
-import dev.qborder.argon.ArgonClient;
+import dev.qborder.argon.cfg.ArgonLog;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import net.fabricmc.loader.api.FabricLoader;
@@ -39,7 +39,7 @@ final class TextCompat {
             return (int) m.invoke(null);
         } catch (ReflectiveOperationException | RuntimeException e) {
             polydiumBroken = true;
-            ArgonClient.LOG.warn("[Argon] polydium generation check failed, disabling hook", e);
+            ArgonLog.warn("[Argon] polydium generation check failed, disabling hook", e);
             return 0;
         }
     }
@@ -63,7 +63,7 @@ final class TextCompat {
             return !(hidden || alternate || full || forced);
         } catch (ReflectiveOperationException | RuntimeException e) {
             sciophobiaBroken = true;
-            ArgonClient.LOG.warn("[Argon] sciophobia shadow check failed, disabling baked text colors", e);
+            ArgonLog.warn("[Argon] sciophobia shadow check failed, disabling baked text colors", e);
             return false;
         }
     }
@@ -78,7 +78,7 @@ final class TextCompat {
             polydiumGeneration = cls.getMethod("generation");
         } catch (ReflectiveOperationException | LinkageError e) {
             polydiumBroken = true;
-            ArgonClient.LOG.warn("[Argon] polydium api unavailable, skipping generation sync", e);
+            ArgonLog.warn("[Argon] polydium api unavailable, skipping generation sync", e);
         }
     }
 
@@ -103,7 +103,7 @@ final class TextCompat {
             sciophobiaConfig = cfg;
         } catch (ReflectiveOperationException | LinkageError e) {
             sciophobiaBroken = true;
-            ArgonClient.LOG.warn("[Argon] sciophobia config unavailable, disabling baked text colors", e);
+            ArgonLog.warn("[Argon] sciophobia config unavailable, disabling baked text colors", e);
         }
     }
 }

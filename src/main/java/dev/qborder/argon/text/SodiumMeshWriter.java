@@ -6,7 +6,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 *///?} else {
 import com.mojang.blaze3d.vertex.VertexFormat;
 //?}
-import dev.qborder.argon.ArgonClient;
+import dev.qborder.argon.cfg.ArgonLog;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -47,7 +47,7 @@ final class SodiumMeshWriter {
                 } catch (ReflectiveOperationException ignored) {
                 }
             }
-            ArgonClient.LOG.warn("[Argon] Sodium VertexBufferWriter.{} missing, cached text meshes off", name);
+            ArgonLog.warn("[Argon] Sodium VertexBufferWriter.{} missing, cached text meshes off", name);
             return null;
         }
 

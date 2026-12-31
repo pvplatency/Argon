@@ -14,6 +14,12 @@ public final class ArgonLog {
         INFO_LOG.info(msg, args);
     }
 
+    public static void debug(final String msg, final Object... args) {
+        if (UiConfig.debugLogs) {
+            DEV_LOG.info(msg, args);
+        }
+    }
+
     public static void warn(final String msg, final Object... args) {
         INFO_LOG.warn(msg, args);
     }

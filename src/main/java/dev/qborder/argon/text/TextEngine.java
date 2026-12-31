@@ -3,7 +3,7 @@ package dev.qborder.argon.text;
 //? if >=26.3 {
 import com.mojang.renderpearl.api.pipeline.ShaderType;
 //?}
-import dev.qborder.argon.ArgonClient;
+import dev.qborder.argon.cfg.ArgonLog;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -51,7 +51,7 @@ public final class TextEngine {
         sciophobiaDefault = TextCompat.sciophobiaIsDefault();
         syncState();
         if (!enabled) {
-            ArgonClient.LOG.info("[Argon] text optimization disabled");
+            ArgonLog.info("[Argon] text optimization disabled");
         }
         ClientTickEvents.END_CLIENT_TICK.register(TextEngine::onClientTick);
     }
@@ -67,7 +67,7 @@ public final class TextEngine {
         boolean prevEnabled = enabled;
         if (syncState()) {
             if (prevEnabled != enabled) {
-                ArgonClient.LOG.info("[Argon] text optimization {}", enabled ? "enabled" : "disabled");
+                ArgonLog.info("[Argon] text optimization {}", enabled ? "enabled" : "disabled");
             }
             minecraft.updateFontOptions();
         }

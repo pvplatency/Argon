@@ -3,7 +3,7 @@ package dev.qborder.argon.locator;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.mojang.datafixers.util.Pair;
-import dev.qborder.argon.ArgonClient;
+import dev.qborder.argon.cfg.ArgonLog;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -77,10 +77,10 @@ public final class StructureLocator {
                 Thread.ofVirtual()
                     .name("argon-locator-", WORKER_INDEX.getAndIncrement())
                     .uncaughtExceptionHandler((thread, error) ->
-                        ArgonClient.LOG.error("[Argon] locator worker failed: {}", thread.getName(), error))
+                        ArgonLog.error("[Argon] locator worker failed: {}", thread.getName(), error))
                     .factory()
             );
-            ArgonClient.LOG.info("[Argon] locator ready (active={}, queued={})", active, queued);
+            ArgonLog.info("[Argon] locator ready (active={}, queued={})", active, queued);
         }
     }
 
@@ -108,7 +108,7 @@ public final class StructureLocator {
         try {
             if (!oldExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
                 List<Runnable> leftover = oldExecutor.shutdownNow();
-                ArgonClient.LOG.warn("[Argon] locator shutdown timed out, dropped={}", leftover.size());
+                ArgonLog.warn("[Argon] locator shutdown timed out, dropped={}", leftover.size());
             }
         } catch (InterruptedException e) {
             oldExecutor.shutdownNow();
@@ -268,13 +268,13 @@ public final class StructureLocator {
                 }
                 long ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - t0);
                 if (pos == null) {
-                    ArgonClient.LOG.debug("[Argon] no {} found ({}ms)", tag.location(), ms);
+                    ArgonLog.debug("[Argon] no {} found ({}ms)", tag.location(), ms);
                 } else {
-                    ArgonClient.LOG.debug("[Argon] found {} at {} ({}ms)", tag.location(), pos, ms);
+                    ArgonLog.debug("[Argon] found {} at {} ({}ms)", tag.location(), pos, ms);
                 }
                 future.complete(pos);
             } catch (Throwable error) {
-                ArgonClient.LOG.error("[Argon] locate failed for {}", tag.location(), error);
+                ArgonLog.error("[Argon] locate failed for {}", tag.location(), error);
                 future.completeExceptionally(error);
             }
         });
@@ -306,13 +306,13 @@ public final class StructureLocator {
                 }
                 long ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - t0);
                 if (pos == null) {
-                    ArgonClient.LOG.debug("[Argon] no structure found ({}ms)", ms);
+                    ArgonLog.debug("[Argon] no structure found ({}ms)", ms);
                 } else {
-                    ArgonClient.LOG.debug("[Argon] found structure at {} ({}ms)", pos, ms);
+                    ArgonLog.debug("[Argon] found structure at {} ({}ms)", pos, ms);
                 }
                 future.complete(pos);
             } catch (Throwable error) {
-                ArgonClient.LOG.error("[Argon] locate failed for {}", structures, error);
+                ArgonLog.error("[Argon] locate failed for {}", structures, error);
                 future.completeExceptionally(error);
             }
         });
@@ -339,13 +339,13 @@ public final class StructureLocator {
                 }
                 long ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - t0);
                 if (found == null) {
-                    ArgonClient.LOG.debug("[Argon] no structure match ({}ms)", ms);
+                    ArgonLog.debug("[Argon] no structure match ({}ms)", ms);
                 } else {
-                    ArgonClient.LOG.debug("[Argon] found structure at {} ({}ms)", found.getFirst(), ms);
+                    ArgonLog.debug("[Argon] found structure at {} ({}ms)", found.getFirst(), ms);
                 }
                 future.complete(found);
             } catch (Throwable error) {
-                ArgonClient.LOG.error("[Argon] structure locate failed", error);
+                ArgonLog.error("[Argon] structure locate failed", error);
                 future.completeExceptionally(error);
             }
         });
@@ -371,13 +371,13 @@ public final class StructureLocator {
                 RESULT_CACHE.put(cacheKey, Optional.ofNullable(found));
                 long ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - t0);
                 if (found == null) {
-                    ArgonClient.LOG.debug("[Argon] no biome {} found ({}ms)", biome.asPrintable(), ms);
+                    ArgonLog.debug("[Argon] no biome {} found ({}ms)", biome.asPrintable(), ms);
                 } else {
-                    ArgonClient.LOG.debug("[Argon] found biome {} at {} ({}ms)", biome.asPrintable(), found.getFirst(), ms);
+                    ArgonLog.debug("[Argon] found biome {} at {} ({}ms)", biome.asPrintable(), found.getFirst(), ms);
                 }
                 future.complete(found);
             } catch (Throwable error) {
-                ArgonClient.LOG.error("[Argon] biome locate failed for {}", biome.asPrintable(), error);
+                ArgonLog.error("[Argon] biome locate failed for {}", biome.asPrintable(), error);
                 future.completeExceptionally(error);
             }
         });

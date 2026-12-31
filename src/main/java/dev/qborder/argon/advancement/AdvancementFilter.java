@@ -1,6 +1,6 @@
 package dev.qborder.argon.advancement;
 
-import dev.qborder.argon.ArgonClient;
+import dev.qborder.argon.cfg.ArgonLog;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,7 +41,7 @@ public final class AdvancementFilter {
 
         int total = recipes + matched;
         if (total > 0) {
-            ArgonClient.LOG.info("[Argon] disabled {} advancements ({} recipe, {} pattern)", total, recipes, matched);
+            ArgonLog.info("[Argon] disabled {} advancements ({} recipe, {} pattern)", total, recipes, matched);
         }
         return kept;
     }

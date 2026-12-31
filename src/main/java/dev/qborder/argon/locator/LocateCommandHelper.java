@@ -1,7 +1,7 @@
 package dev.qborder.argon.locator;
 
 import com.google.common.base.Stopwatch;
-import dev.qborder.argon.ArgonClient;
+import dev.qborder.argon.cfg.ArgonLog;
 import dev.qborder.argon.mixin.locator.LocateCommandAccessor;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.arguments.ResourceOrTagArgument;
@@ -46,8 +46,8 @@ public final class LocateCommandHelper {
                 }
                 timer.stop();
                 if (error != null) {
-                    ArgonClient.LOG.error("[Argon] /locate structure failed for {}", target.asPrintable(), error);
-                    source.sendFailure(Component.literal("Failed to locate " + target.asPrintable()));
+                    ArgonLog.error("[Argon] /locate structure failed for {}", target.asPrintable(), error);
+                    source.sendFailure(Component.translatable("argon.locator.failed", target.asPrintable()));
                 } else if (found != null) {
                     LocateCommand.showLocateResult(
                         source, target, origin, found, "commands.locate.structure.success", false, timer.elapsed()
@@ -72,8 +72,8 @@ public final class LocateCommandHelper {
             }
             timer.stop();
             if (error != null) {
-                ArgonClient.LOG.error("[Argon] /locate biome failed for {}", biome.asPrintable(), error);
-                source.sendFailure(Component.literal("Failed to locate " + biome.asPrintable()));
+                ArgonLog.error("[Argon] /locate biome failed for {}", biome.asPrintable(), error);
+                source.sendFailure(Component.translatable("argon.locator.failed", biome.asPrintable()));
             } else if (found != null) {
                 LocateCommand.showLocateResult(
                     source, biome, origin, found, "commands.locate.biome.success", true, timer.elapsed()

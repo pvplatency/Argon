@@ -1,19 +1,10 @@
 package dev.qborder.argon.cfg;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.time.Instant;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -22,8 +13,6 @@ import java.util.stream.Stream;
 
 public final class ConfigStore {
     public static final int SCHEMA_VERSION = 1;
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
-    private static final DateTimeFormatter TS_FMT = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(ZoneOffset.UTC);
     private static final Pattern VALID_PROFILE = Pattern.compile("[a-zA-Z0-9_-]{1,64}");
 
     private ConfigStore() {
@@ -54,15 +43,10 @@ public final class ConfigStore {
 
         boolean needsWrite = false;
         try {
-            String raw = Files.readString(file, StandardCharsets.UTF_8);
-            JsonElement parsed = JsonParser.parseString(raw);
-            if (!parsed.isJsonObject()) {
-                throw new IllegalStateException("root is not an object");
-            }
-            JsonObject root = parsed.getAsJsonObject();
-            int fileSchema = root.has("schema") && root.get("schema").isJsonPrimitive() ? root.get("schema").getAsInt() : 0;
+            JsonObject root = ConfigIO.readObject(file);
+            int fileSchema = ConfigIO.getInt(root, "schema", 0);
             if (fileSchema < SCHEMA_VERSION) {
-                backupFile(file, category.slug() + "-v" + fileSchema);
+                ConfigIO.backup(file, category.slug() + "-v" + fileSchema);
                 needsWrite = true;
             }
             JsonObject map = root.has("features") && root.get("features").isJsonObject() ? root.getAsJsonObject("features") : null;
@@ -79,7 +63,7 @@ public final class ConfigStore {
             }
         } catch (Throwable t) {
             ArgonLog.warn("bad config {}, backed up ({})", file.getFileName(), t.getMessage());
-            backupFile(file, category.slug() + "-corrupt");
+            ConfigIO.backup(file, category.slug() + "-corrupt");
             for (Feature f : features) {
                 f.applyLoaded(f.defaultVal());
             }
@@ -99,7 +83,7 @@ public final class ConfigStore {
             map.addProperty(f.id(), f.isEnabled());
         }
         root.add("features", map);
-        writeAtomic(ArgonPaths.settingsFile(category), GSON.toJson(root) + "\n");
+        ConfigIO.writeJson(ArgonPaths.settingsFile(category), root);
     }
 
     public static void saveProfile(final String name) {
@@ -111,7 +95,7 @@ public final class ConfigStore {
             map.addProperty(f.id(), f.isEnabled());
         }
         root.add("features", map);
-        writeAtomic(ArgonPaths.profileFile(name), GSON.toJson(root) + "\n");
+        ConfigIO.writeJson(ArgonPaths.profileFile(name), root);
     }
 
     public static boolean loadProfile(final String name) {
@@ -121,8 +105,7 @@ public final class ConfigStore {
             return false;
         }
         try {
-            String raw = Files.readString(file, StandardCharsets.UTF_8);
-            JsonObject root = JsonParser.parseString(raw).getAsJsonObject();
+            JsonObject root = ConfigIO.readObject(file);
             JsonObject map = root.has("features") && root.get("features").isJsonObject() ? root.getAsJsonObject("features") : null;
             if (map == null) {
                 return false;
@@ -162,35 +145,6 @@ public final class ConfigStore {
     private static void requireValidProfileName(final String name) {
         if (!VALID_PROFILE.matcher(name).matches()) {
             throw new IllegalArgumentException("invalid profile name: " + name);
-        }
-    }
-
-    private static void backupFile(final Path src, final String tag) {
-        if (!Files.exists(src)) {
-            return;
-        }
-        try {
-            Files.createDirectories(ArgonPaths.BACKUPS);
-            String stamp = TS_FMT.format(Instant.now());
-            Path dst = ArgonPaths.BACKUPS.resolve(tag + "-" + stamp + ".json");
-            Files.copy(src, dst, StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException e) {
-            ArgonLog.warn("backup failed for {} ({})", src.getFileName(), e.getMessage());
-        }
-    }
-
-    private static void writeAtomic(final Path dst, final String content) {
-        try {
-            Files.createDirectories(dst.getParent());
-            Path tmp = dst.resolveSibling(dst.getFileName().toString() + ".tmp");
-            Files.writeString(tmp, content, StandardCharsets.UTF_8);
-            try {
-                Files.move(tmp, dst, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException ignored) {
-                Files.move(tmp, dst, StandardCopyOption.REPLACE_EXISTING);
-            }
-        } catch (IOException e) {
-            ArgonLog.warn("write failed for {} ({})", dst.getFileName(), e.getMessage());
         }
     }
 }

@@ -3,7 +3,7 @@ package dev.qborder.argon.mixin.locator;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import dev.qborder.argon.ArgonClient;
+import dev.qborder.argon.cfg.ArgonLog;
 import dev.qborder.argon.locator.LocatorConfig;
 import dev.qborder.argon.locator.StructureLocator;
 import java.util.concurrent.CancellationException;
@@ -55,7 +55,7 @@ public class DolphinSwimToTreasureGoalMixin {
                     return;
                 }
                 if (error != null) {
-                    ArgonClient.LOG.error("[Argon] dolphin treasure locate failed", error);
+                    ArgonLog.error("[Argon] dolphin treasure locate failed", error);
                     pos = null;
                 }
                 argon$applyResult(level, pos);

@@ -1,6 +1,6 @@
 package dev.qborder.argon.locator;
 
-import dev.qborder.argon.ArgonClient;
+import dev.qborder.argon.cfg.ArgonLog;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import net.minecraft.advancements.triggers.CriteriaTriggers;
@@ -49,13 +49,13 @@ public final class EnderEyeLogic {
             return;
         }
         if (error instanceof TimeoutException) {
-            ArgonClient.LOG.warn("[Argon] ender eye locate timed out after {}s", TIMEOUT_SECONDS);
+            ArgonLog.warn("[Argon] ender eye locate timed out after {}s", TIMEOUT_SECONDS);
             handle.cancel();
             refund(level, player, eye);
             return;
         }
         if (error != null) {
-            ArgonClient.LOG.error("[Argon] ender eye locate failed", error);
+            ArgonLog.error("[Argon] ender eye locate failed", error);
             refund(level, player, eye);
             return;
         }

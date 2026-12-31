@@ -4,7 +4,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
-import dev.qborder.argon.blockentity.BlockEntityCore;
+import dev.qborder.argon.cfg.ArgonLog;
 import dev.qborder.argon.blockentity.util.blockentity.*;
 
 import net.minecraft.client.model.geom.ModelLayerLocation;
@@ -30,7 +30,7 @@ public class ModelLayerLocationGetter {
 
     public static void registerDefault(String group, Function<BlockState, ModelLayerLocation> getter){
         if(!Registry.hasGroup(group)){
-            BlockEntityCore.LOGGER.error("An external mod tried registering a default modelLayerLocation getter in a non existing group: {}", group);
+            ArgonLog.error("An external mod tried registering a default modelLayerLocation getter in a non existing group: {}", group);
         }
         else{
             defaultModelLayerLocationProviders.put(group, getter);

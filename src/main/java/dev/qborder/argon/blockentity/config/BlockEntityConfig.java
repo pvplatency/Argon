@@ -1,17 +1,13 @@
 package dev.qborder.argon.blockentity.config;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
-import dev.qborder.argon.blockentity.BlockEntityCore;
 import dev.qborder.argon.blockentity.compat.ModCompat;
 import dev.qborder.argon.blockentity.resources.ResourceUtil;
 import dev.qborder.argon.cfg.ArgonLog;
 import dev.qborder.argon.cfg.ArgonPaths;
+import dev.qborder.argon.cfg.ConfigIO;
 import dev.qborder.argon.cfg.ConfigRegistry;
-import java.io.IOException;
 import java.io.Reader;
-import java.io.Writer;
 import java.lang.reflect.Type;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -26,45 +22,29 @@ import net.minecraft.client.Minecraft;
 
 public final class BlockEntityConfig {
     public static final Map<String, BlockEntityOption<?>> ALL_OPTIONS = new HashMap<>();
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Path CONFIG_PATH = ArgonPaths.SETTINGS.resolve("block_entities.json");
     private static Map<String, String> loadedSettings = loadSettings();
     private static boolean dirty;
 
-    public static final ConfigRegistry.Module MODULE = new ConfigRegistry.Module() {
-        @Override
-        public String id() {
-            return "block_entities";
-        }
-
-        @Override
-        public void load() {
+    public static final ConfigRegistry.Module MODULE = ConfigRegistry.module(
+        "block_entities",
+        () -> {
             loadedSettings = loadSettings();
             applyLoadedValues();
             dirty = false;
-        }
-
-        @Override
-        public void reload() {
-            load();
-        }
-
-        @Override
-        public void save() {
-            saveSettings();
-        }
-
-        @Override
-        public void resetDefaults() {
-            BlockEntityConfig.resetDefaults();
+        },
+        () -> {
+            loadedSettings = loadSettings();
+            applyLoadedValues();
+            dirty = false;
+        },
+        BlockEntityConfig::saveSettings,
+        () -> {
+            resetDefaults();
             dirty = true;
-        }
-
-        @Override
-        public boolean isDirty() {
-            return dirty;
-        }
-    };
+        },
+        () -> dirty
+    );
 
     private static final Runnable EMPTY_ACTION = () -> {
     };
@@ -160,30 +140,25 @@ public final class BlockEntityConfig {
         Map<String, String> map = toMap(ALL_OPTIONS.values());
         Set<Runnable> actions = new HashSet<>();
 
-        try {
-            Files.createDirectories(CONFIG_PATH.getParent());
-            try (Writer writer = Files.newBufferedWriter(CONFIG_PATH)) {
-                GSON.toJson(map, writer);
-            }
-            Set<String> keys = new HashSet<>();
-            keys.addAll(map.keySet());
-            keys.addAll(loadedSettings.keySet());
-            for (String key : keys) {
-                if (!Objects.equals(map.get(key), loadedSettings.get(key))) {
-                    BlockEntityOption<?> option = ALL_OPTIONS.get(key);
-                    if (option != null) {
-                        Runnable action = option.getRunnable();
-                        if (actions.add(action)) {
-                            action.run();
-                        }
+        if (!ConfigIO.writeJson(CONFIG_PATH, map)) {
+            return;
+        }
+        Set<String> keys = new HashSet<>();
+        keys.addAll(map.keySet());
+        keys.addAll(loadedSettings.keySet());
+        for (String key : keys) {
+            if (!Objects.equals(map.get(key), loadedSettings.get(key))) {
+                BlockEntityOption<?> option = ALL_OPTIONS.get(key);
+                if (option != null) {
+                    Runnable action = option.getRunnable();
+                    if (actions.add(action)) {
+                        action.run();
                     }
                 }
             }
-            loadedSettings = map;
-            dirty = false;
-        } catch (IOException e) {
-            ArgonLog.warn("failed saving block_entities.json ({})", e.getMessage());
         }
+        loadedSettings = map;
+        dirty = false;
     }
 
     @SuppressWarnings("unchecked")
@@ -217,7 +192,7 @@ public final class BlockEntityConfig {
         }
         try (Reader reader = Files.newBufferedReader(CONFIG_PATH)) {
             Type type = new TypeToken<Map<String, String>>() {}.getType();
-            Map<String, String> map = GSON.fromJson(reader, type);
+            Map<String, String> map = ConfigIO.GSON.fromJson(reader, type);
             return map != null ? map : new HashMap<>();
         } catch (Exception e) {
             ArgonLog.warn("bad block_entities.json, using defaults ({})", e.getMessage());

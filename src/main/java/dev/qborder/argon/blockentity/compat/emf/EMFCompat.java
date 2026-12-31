@@ -1,6 +1,6 @@
 package dev.qborder.argon.blockentity.compat.emf;
 
-import dev.qborder.argon.blockentity.BlockEntityCore;
+import dev.qborder.argon.cfg.ArgonLog;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
@@ -31,7 +31,7 @@ public class EMFCompat {
             }
         }
         catch(Exception e){
-            BlockEntityCore.LOGGER.error("Error occurred while applying rest pose to EMF model", e);
+            ArgonLog.error("Error occurred while applying rest pose to EMF model", e);
         }
     }
 

@@ -6,4 +6,8 @@ public class IrisCompat {
     public static boolean isShadowPass(){
         return IrisApi.getInstance().isRenderingShadowPass();
     }
+
+    public static boolean isShaderPackInUse(){
+        return IrisApi.getInstance().isShaderPackInUse();
+    }
 }

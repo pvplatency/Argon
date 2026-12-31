@@ -1,7 +1,7 @@
 package dev.qborder.argon.blockentity.renderer.misc;
 
 import dev.qborder.argon.blockentity.BlockEntityCore;
-import dev.qborder.argon.blockentity.BlockEntityCore;
+import dev.qborder.argon.cfg.ArgonLog;
 import dev.qborder.argon.blockentity.api.rendering.MeshingPredicatesAPI;
 import dev.qborder.argon.blockentity.config.BlockEntityConfig;
 import dev.qborder.argon.blockentity.chunk.ChunkTaskHolder;
@@ -121,7 +121,7 @@ public class RenderModeManager {
             return true;
         }
         catch(Exception e){
-            BlockEntityCore.LOGGER.warn("Exception while checking if block entity can be rendered as terrain: ", e);
+            ArgonLog.warn("Exception while checking if block entity can be rendered as terrain: ", e);
             return false;
         }
     }

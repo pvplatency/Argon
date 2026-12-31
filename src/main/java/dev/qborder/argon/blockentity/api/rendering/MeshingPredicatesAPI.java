@@ -1,6 +1,6 @@
 package dev.qborder.argon.blockentity.api.rendering;
 
-import dev.qborder.argon.blockentity.BlockEntityCore;
+import dev.qborder.argon.cfg.ArgonLog;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import org.jetbrains.annotations.ApiStatus;
 
@@ -28,7 +28,7 @@ public class MeshingPredicatesAPI {
                     return false;
                 }
             } catch (Exception e) {
-                BlockEntityCore.LOGGER.error("Error occurred while testing meshing predicate", e);
+                ArgonLog.error("Error occurred while testing meshing predicate", e);
             }
         }
         return true;

@@ -6,7 +6,7 @@ import java.util.function.BiConsumer;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 
-import dev.qborder.argon.blockentity.BlockEntityCore;
+import dev.qborder.argon.cfg.ArgonLog;
 import dev.qborder.argon.blockentity.util.blockentity.*;
 
 import net.minecraft.world.level.block.Block;
@@ -31,7 +31,7 @@ public class TransformationGetter {
 
     public static void registerDefault(String group, BiConsumer<BlockState, PoseStack> getter){
         if(!Registry.hasGroup(group)){
-            BlockEntityCore.LOGGER.error("An external mod tried registering a default transformation getter in a non existing group: {}", group);
+            ArgonLog.error("An external mod tried registering a default transformation getter in a non existing group: {}", group);
         }
         else{
             defaultTransformationProviders.put(group, getter);

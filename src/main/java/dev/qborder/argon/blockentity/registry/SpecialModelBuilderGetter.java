@@ -1,6 +1,6 @@
 package dev.qborder.argon.blockentity.registry;
 
-import dev.qborder.argon.blockentity.BlockEntityCore;
+import dev.qborder.argon.cfg.ArgonLog;
 import dev.qborder.argon.blockentity.util.blockentity.DecoratedPotUtil;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.world.level.block.Block;
@@ -24,7 +24,7 @@ public class SpecialModelBuilderGetter {
 
     public static void registerDefault(String group, SpecialModelBuilder getter){
         if(!Registry.hasGroup(group)){
-            BlockEntityCore.LOGGER.error("An external mod tried registering a default special model builder in a non existing group: {}", group);
+            ArgonLog.error("An external mod tried registering a default special model builder in a non existing group: {}", group);
         }
         else{
             defaultSpecialModelBuilders.put(group, getter);

@@ -1,6 +1,6 @@
 package dev.qborder.argon.mixin.locator;
 
-import dev.qborder.argon.ArgonClient;
+import dev.qborder.argon.cfg.ArgonLog;
 import dev.qborder.argon.locator.LocatorConfig;
 import dev.qborder.argon.locator.MerchantOfferHelper;
 import dev.qborder.argon.locator.PendingMaps;
@@ -94,7 +94,7 @@ public abstract class ExplorationMapFunctionMixin {
         StructureLocator.locate(level, destination, origin, searchRadius, skipKnownStructures)
             .handleOnServer((foundPos, error) -> {
                 if (error != null) {
-                    ArgonClient.LOG.error("[Argon] exploration map locate failed", error);
+                    ArgonLog.error("[Argon] exploration map locate failed", error);
                     foundPos = null;
                 }
                 argon$finishMap(level, context, pending, lootr, origin, foundPos);

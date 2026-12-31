@@ -2,8 +2,8 @@ package dev.qborder.argon.blockentity.compat;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
-import dev.qborder.argon.blockentity.BlockEntityCore;
 import dev.qborder.argon.blockentity.compat.bclib.BclibCompat;
 import dev.qborder.argon.blockentity.compat.echochest.EchoChestCompat;
 import dev.qborder.argon.blockentity.compat.emf.EMFCompat;
@@ -17,10 +17,45 @@ import dev.qborder.argon.blockentity.compat.netherchested.NetherChestedCompat;
 import dev.qborder.argon.blockentity.compat.vanillin.VanillinCompat;
 import dev.qborder.argon.blockentity.config.BlockEntityConfig;
 import dev.qborder.argon.blockentity.platform.PlatformHelper;
+import dev.qborder.argon.cfg.ArgonLog;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.world.level.block.state.BlockState;
 
 public class ModCompat {
+    public record TrackedMod(String id, String modId, String nameKey, boolean pausesOverlap) {
+    }
+
+    private static final List<TrackedMod> TRACKED_MODS = List.of(
+        new TrackedMod("moreculling", "moreculling", "argon.status_list.moreculling", true),
+        new TrackedMod("achiopt", "achiopt", "argon.status_list.achiopt", true),
+        new TrackedMod("sodium", "sodium", "argon.status_list.sodium", false),
+        new TrackedMod("iris", "iris", "argon.status_list.iris", false),
+        new TrackedMod("immediatelyfast", "immediatelyfast", "argon.status_list.immediatelyfast", false),
+        new TrackedMod("vanillin", "vanillin", "argon.status_list.vanillin", false),
+        new TrackedMod("emf", "entity_model_features", "argon.status_list.emf", false),
+        new TrackedMod("meteor", "meteor-client", "argon.status_list.meteor", false),
+        new TrackedMod("tweakermore", "tweakermore", "argon.status_list.tweakermore", false),
+        new TrackedMod("asa", "asa", "argon.status_list.asa", false)
+    );
+
+    public static List<TrackedMod> trackedMods() {
+        return TRACKED_MODS;
+    }
+
+    public static List<TrackedMod> loadedTrackedMods() {
+        return TRACKED_MODS.stream()
+            .filter(mod -> PlatformHelper.isModLoaded(mod.modId()))
+            .toList();
+    }
+
+    public static String trackedModNameKey(String modId) {
+        for (TrackedMod mod : TRACKED_MODS) {
+            if (mod.modId().equals(modId)) {
+                return mod.nameKey();
+            }
+        }
+        return modId;
+    }
     private final static boolean isIrisLoaded = PlatformHelper.isModLoaded("iris") || PlatformHelper.isModLoaded("oculus");
     private final static boolean isSodiumLoaded = PlatformHelper.isModLoaded("sodium") || PlatformHelper.isModLoaded("embeddium");
     private static boolean isEMFLoaded = PlatformHelper.isModLoaded("entity_model_features");
@@ -48,8 +83,20 @@ public class ModCompat {
                 runnable.run();
             }
             catch(Throwable e){
-                BlockEntityCore.LOGGER.warn("Incompatible version of {} used, if you are using the latest one, please report that to Argon. \nError: {}", PlatformHelper.getModName(modId), e);
+                ArgonLog.warn("incompatible version of {} ({})", PlatformHelper.getModName(modId), e.toString());
             }
+        }
+    }
+
+    private static boolean querySafe(String modId, BooleanSupplier query, boolean fallback) {
+        if (!PlatformHelper.isModLoaded(modId)) {
+            return fallback;
+        }
+        try {
+            return query.getAsBoolean();
+        } catch (Throwable e) {
+            ArgonLog.warn("failed querying {} compat ({})", modId, e.getMessage());
+            return fallback;
         }
     }
 
@@ -74,8 +121,11 @@ public class ModCompat {
     }
 
     public static boolean isShadowPass(){
-        if(isIrisLoaded()) return IrisCompat.isShadowPass();
-        else return false;
+        return isIrisLoaded() && querySafe("iris", IrisCompat::isShadowPass, false);
+    }
+
+    public static boolean isShaderPackInUse(){
+        return isIrisLoaded() && querySafe("iris", IrisCompat::isShaderPackInUse, false);
     }
 
     public static void applyEMFRestPose(ModelPart root, BlockState state){
@@ -83,16 +133,15 @@ public class ModCompat {
             try{
                 EMFCompat.applyRestPose(root, state);
             }
-            catch(Error e){
-                BlockEntityCore.LOGGER.warn("Incompatible version of EMF used, if you are using the latest one, please report that to Argon.");
+            catch(Throwable e){
+                ArgonLog.warn("incompatible version of EMF, disabling EMF compat ({})", e.getMessage());
                 isEMFLoaded = false;
             }
         }
     }
 
     public static boolean isSignTextBufferingEnabled() {
-        if(PlatformHelper.isModLoaded("immediatelyfast")) return ImmediatelyFastCompat.isSignTextBufferingEnabled();
-        else return false;
+        return querySafe("immediatelyfast", ImmediatelyFastCompat::isSignTextBufferingEnabled, false);
     }
 
     public static void preventConflictsWithVanillin() {
@@ -100,8 +149,8 @@ public class ModCompat {
             try{
                 VanillinCompat.preventConflicts();
             }
-            catch(Error e){
-                BlockEntityCore.LOGGER.warn("Incompatible version of vanillin used, if you are using the latest one, please report that to Argon.");
+            catch(Throwable e){
+                ArgonLog.warn("incompatible version of vanillin ({})", e.getMessage());
             }
         }
     }

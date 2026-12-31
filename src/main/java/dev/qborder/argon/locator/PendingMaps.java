@@ -2,7 +2,7 @@ package dev.qborder.argon.locator;
 
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
-import dev.qborder.argon.ArgonClient;
+import dev.qborder.argon.cfg.ArgonLog;
 import java.lang.reflect.Method;
 import java.time.Duration;
 import java.util.UUID;
@@ -249,7 +249,7 @@ public final class PendingMaps {
             }
         } catch (ReflectiveOperationException | LinkageError error) {
             if (LOOTR_WARNED.compareAndSet(false, true)) {
-                ArgonClient.LOG.warn("[Argon] lootr filler state unavailable, falling back", error);
+                ArgonLog.warn("[Argon] lootr filler state unavailable, falling back", error);
             }
         }
         return null;

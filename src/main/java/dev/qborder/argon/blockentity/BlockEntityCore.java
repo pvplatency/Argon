@@ -14,6 +14,8 @@ import org.slf4j.LoggerFactory;
 
 public final class BlockEntityCore {
     public static final String MOD_ID = "argon";
+    /** @deprecated use {@link dev.qborder.argon.cfg.ArgonLog} instead */
+    @Deprecated
     public static final Logger LOGGER = LoggerFactory.getLogger("Argon/INFO");
 
     public static final BlockEntityStateModel EMPTY_BAKED_MODEL = new BlockEntityStateModel();

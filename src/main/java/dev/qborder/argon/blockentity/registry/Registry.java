@@ -18,7 +18,7 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.entity.BlockEntityTypes;
 import net.minecraft.world.level.block.state.BlockState;
 
-import dev.qborder.argon.blockentity.BlockEntityCore;
+import dev.qborder.argon.cfg.ArgonLog;
 import dev.qborder.argon.blockentity.api.registry.RegistryApi;
 import dev.qborder.argon.blockentity.compat.blacklist.Blacklist;
 import dev.qborder.argon.blockentity.util.blockentity.type.BlockEntityTypeUtil;
@@ -77,7 +77,7 @@ public class Registry {
 
     public static void registerGroup(String group){
         if(supportedBeTypes.containsKey(group)){
-            BlockEntityCore.LOGGER.warn("An external mod tried to register an already-existing group ({}), this may cause issues and is probably due to to an incompatibility between 2 mods", group);
+            ArgonLog.warn("An external mod tried to register an already-existing group ({}), this may cause issues and is probably due to to an incompatibility between 2 mods", group);
         }
         else{
             supportedBeTypes.put(group, new HashSet<>());
@@ -86,7 +86,7 @@ public class Registry {
 
     public static void addBlockEntityTypeInGroup(String group, BlockEntityType<?> ... types){
         if(!supportedBeTypes.containsKey(group)){
-            BlockEntityCore.LOGGER.error("An external mod tried registering a block entity type in a non existing group: {}", group);
+            ArgonLog.error("An external mod tried registering a block entity type in a non existing group: {}", group);
         }
         else{
             for(BlockEntityType<?> type : types){
@@ -109,7 +109,7 @@ public class Registry {
 
     public static boolean isSupported(String group, BlockEntityType<?> beType){
         if(!supportedBeTypes.containsKey(group)){
-            BlockEntityCore.LOGGER.warn("An external mod tried accessing a non existing group: {}", group);
+            ArgonLog.warn("An external mod tried accessing a non existing group: {}", group);
             return false;
         }
         else{
@@ -121,7 +121,7 @@ public class Registry {
         if(!state.hasBlockEntity()) return false;
         if(Blacklist.isBlacklisted(state, group)) return false;
         if(!supportedBeTypes.containsKey(group)){
-            BlockEntityCore.LOGGER.warn("An external mod tried accessing a non existing group: {}", group);
+            ArgonLog.warn("An external mod tried accessing a non existing group: {}", group);
             return false;
         }
         else{
@@ -182,7 +182,7 @@ public class Registry {
             List<BlockEntityType<?>> sameNamespace = matches.stream().filter(type -> BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(type).getNamespace().equals(namespace)).toList();
 
             if(sameNamespace.size() != 1){
-                BlockEntityCore.LOGGER.warn("Inconsistent BlockEntityType match detected for block {}: {}", block, matches.stream().map(BuiltInRegistries.BLOCK_ENTITY_TYPE::getKey).toList());
+                ArgonLog.warn("Inconsistent BlockEntityType match detected for block {}: {}", block, matches.stream().map(BuiltInRegistries.BLOCK_ENTITY_TYPE::getKey).toList());
                 return null;
             }
             match = sameNamespace.getFirst();

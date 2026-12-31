@@ -11,11 +11,9 @@ import java.util.Set;
 
 import org.jetbrains.annotations.Nullable;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
-
-import dev.qborder.argon.blockentity.BlockEntityCore;
+import dev.qborder.argon.cfg.ArgonLog;
 import dev.qborder.argon.blockentity.platform.PlatformHelper;
+import dev.qborder.argon.cfg.ConfigIO;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -28,7 +26,6 @@ public class Blacklist {
     private static final Set<Identifier> BLOCKS_BLACKLIST = new HashSet<>();
     private static final Map<String, Set<String>> MODS_BLACKLIST = new HashMap<>();
 
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Path CONFIG_PATH = PlatformHelper.getConfigDir().resolve("obe-blacklist.json");
 
     private static final Identifier RESOURCE_IDENTIFIER = Identifier.fromNamespaceAndPath("argon", "blacklist.json");
@@ -45,10 +42,10 @@ public class Blacklist {
 
         for(Resource resource : resourceManager.getResourceStack(RESOURCE_IDENTIFIER)) {
             try (InputStreamReader reader = new InputStreamReader(resource.open())) {
-                BlacklistData data = GSON.fromJson(reader, BlacklistData.class);
+                BlacklistData data = ConfigIO.GSON.fromJson(reader, BlacklistData.class);
                 applyData(data);
             } catch (Exception e) {
-                BlockEntityCore.LOGGER.error("Failed to load blacklist from resource: {}", e);
+                ArgonLog.error("Failed to load blacklist from resource: {}", e);
             }
         }
     }
@@ -57,11 +54,11 @@ public class Blacklist {
         try {
             if (Files.exists(CONFIG_PATH)) {
                 String content = Files.readString(CONFIG_PATH);
-                BlacklistData data = GSON.fromJson(content, BlacklistData.class);
+                BlacklistData data = ConfigIO.GSON.fromJson(content, BlacklistData.class);
                 applyData(data);
             }
         } catch (Exception e) {
-            BlockEntityCore.LOGGER.error("Failed to load blacklist from config: {}", e);
+            ArgonLog.error("Failed to load blacklist from config: {}", e);
         }
     }
 
@@ -81,7 +78,7 @@ public class Blacklist {
             else{
                 Identifier id = Identifier.tryParse(block);
                 if(id != null) BLOCKS_BLACKLIST.add(id);
-                else BlockEntityCore.LOGGER.warn("Invalid block id in blacklist: {}", block);
+                else ArgonLog.warn("Invalid block id in blacklist: {}", block);
             }
         }
     }

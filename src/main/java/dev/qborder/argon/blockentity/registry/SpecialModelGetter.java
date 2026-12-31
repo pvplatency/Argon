@@ -9,7 +9,7 @@ import org.apache.commons.lang3.function.TriConsumer;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 
-import dev.qborder.argon.blockentity.BlockEntityCore;
+import dev.qborder.argon.cfg.ArgonLog;
 import dev.qborder.argon.blockentity.util.blockentity.SkullBlockUtil;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.resources.Identifier;
@@ -30,7 +30,7 @@ public class SpecialModelGetter {
 
     public static void registerDefault(String group, SpecialModelProvider getter){
         if(!Registry.hasGroup(group)){
-            BlockEntityCore.LOGGER.error("An external mod tried registering a default special model getter in a non existing group: {}", group);
+            ArgonLog.error("An external mod tried registering a default special model getter in a non existing group: {}", group);
         }
         else{
             defaultSpecialModelProviders.put(group, getter);
