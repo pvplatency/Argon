@@ -97,12 +97,7 @@ class Button(
         val currentIcon = icon
         val iconSize = if (currentIcon is Icon.Texture) 10 else UIRenderer.textHeight()
 
-        val baseIconColor = when {
-            !enabled -> Colors.FOREGROUND_DISABLED
-            selected -> Colors.FOREGROUND
-            else -> Colors.lerp(Colors.FOREGROUND_DIM, Colors.FOREGROUND, m)
-        }
-        val baseTextColor = when {
+        val baseColor = when {
             !enabled -> Colors.FOREGROUND_DISABLED
             selected -> Colors.FOREGROUND
             else -> Colors.lerp(Colors.FOREGROUND_DIM, Colors.FOREGROUND, m)
@@ -113,13 +108,13 @@ class Button(
             val iconXCollapsed = x + (w - iconSize) / 2
             val iconX = (iconXExpanded + (iconXCollapsed - iconXExpanded) * p).toInt()
             val iconY = y + (h - iconSize) / 2
-            UIRenderer.drawIcon(context, currentIcon, iconX, iconY, iconSize, baseIconColor)
+            UIRenderer.drawIcon(context, currentIcon, iconX, iconY, iconSize, baseColor)
         }
 
         val textFadeEnd = 0.6f
         if (p < textFadeEnd) {
             val textAlpha = 1f - (p / textFadeEnd)
-            val textColor = Colors.withAlpha(baseTextColor, textAlpha)
+            val textColor = Colors.withAlpha(baseColor, textAlpha)
             val iconOffset = if (currentIcon != null && !iconRight) iconSize + ICON_TEXT_GAP else 0
             val textX = x + 6 + iconOffset
             val textY = UIRenderer.textCenterY(y, h)
@@ -128,7 +123,7 @@ class Button(
         } else if (currentIcon == null) {
             val shortChar = label.string.take(1).uppercase()
             val shortAlpha = (p - textFadeEnd) / (1f - textFadeEnd)
-            val textColor = Colors.withAlpha(baseTextColor, shortAlpha)
+            val textColor = Colors.withAlpha(baseColor, shortAlpha)
             val textX = x + (w - shortCharWidth()) / 2
             val textY = UIRenderer.textCenterY(y, h)
             UIRenderer.drawText(context, shortChar, textX, textY, textColor)

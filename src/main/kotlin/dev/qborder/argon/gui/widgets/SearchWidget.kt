@@ -178,7 +178,7 @@ class SearchWidget(
         return false
     }
 
-    fun keyPress(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
+    fun keyPress(keyCode: Int, scanCode: Int, modifiers: Int, shiftHeld: Boolean = false): Boolean {
         if (!focused) return false
 
         when (keyCode) {
@@ -211,7 +211,10 @@ class SearchWidget(
                 return true
             }
             KeyCodes.LEFT -> {
-                if (hasSelection()) {
+                if (shiftHeld) {
+                    if (selectionStart < 0) selectionStart = cursorPos
+                    if (cursorPos > 0) cursorPos--
+                } else if (hasSelection()) {
                     cursorPos = minOf(selectionStart, cursorPos)
                     selectionStart = -1
                 } else if (cursorPos > 0) {
@@ -221,7 +224,10 @@ class SearchWidget(
                 return true
             }
             KeyCodes.RIGHT -> {
-                if (hasSelection()) {
+                if (shiftHeld) {
+                    if (selectionStart < 0) selectionStart = cursorPos
+                    if (cursorPos < text.length) cursorPos++
+                } else if (hasSelection()) {
                     cursorPos = maxOf(selectionStart, cursorPos)
                     selectionStart = -1
                 } else if (cursorPos < text.length) {
@@ -231,13 +237,21 @@ class SearchWidget(
                 return true
             }
             KeyCodes.HOME -> {
-                selectionStart = -1
+                if (shiftHeld) {
+                    if (selectionStart < 0) selectionStart = cursorPos
+                } else {
+                    selectionStart = -1
+                }
                 cursorPos = 0
                 cursorBlink = System.currentTimeMillis()
                 return true
             }
             KeyCodes.END -> {
-                selectionStart = -1
+                if (shiftHeld) {
+                    if (selectionStart < 0) selectionStart = cursorPos
+                } else {
+                    selectionStart = -1
+                }
                 cursorPos = text.length
                 cursorBlink = System.currentTimeMillis()
                 return true
@@ -272,6 +286,33 @@ class SearchWidget(
         if (text.isEmpty()) return
         selectionStart = 0
         cursorPos = text.length
+    }
+
+    fun getSelectedText(): String {
+        if (!hasSelection()) return ""
+        val selMin = minOf(selectionStart, cursorPos)
+        val selMax = maxOf(selectionStart, cursorPos)
+        return text.substring(selMin, selMax)
+    }
+
+    fun cutSelection(): String {
+        val selected = getSelectedText()
+        if (selected.isNotEmpty()) deleteSelection()
+        return selected
+    }
+
+    fun insertText(raw: String) {
+        if (raw.isEmpty()) return
+        val filtered = raw.filter { it.code >= 32 }
+        if (filtered.isEmpty() && !hasSelection()) return
+        if (hasSelection()) deleteSelection()
+        val room = (MAX_TEXT_LENGTH - text.length).coerceAtLeast(0)
+        val slice = if (filtered.length > room) filtered.substring(0, room) else filtered
+        if (slice.isEmpty()) return
+        text.insert(cursorPos, slice)
+        cursorPos += slice.length
+        cursorBlink = System.currentTimeMillis()
+        onQuery(text.toString())
     }
 
     private fun hasSelection(): Boolean = selectionStart >= 0 && selectionStart != cursorPos

@@ -1,5 +1,6 @@
 package dev.qborder.argon.gui.render
 
+import dev.qborder.argon.cfg.UiConfig
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 //? if >=26.4 {
@@ -9,8 +10,6 @@ import net.minecraft.client.gui.GuiPipeline
 *///?}
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
-import kotlin.math.max
-import kotlin.math.min
 
 object UIRenderer {
     val ICON_TEXTURE: Identifier = Identifier.fromNamespaceAndPath("argon", "textures/icon-only.png")
@@ -115,6 +114,18 @@ object UIRenderer {
     fun textHeight(): Int = Minecraft.getInstance().font.lineHeight
     fun textCenterY(y: Int, h: Int): Int = y + (h - textHeight()) / 2 + 1
 
+    fun ellipsize(text: String, maxW: Int, font: net.minecraft.client.gui.Font = Minecraft.getInstance().font): String {
+        if (font.width(text) <= maxW) return text
+        val ellipsis = "..."
+        val ellipsisW = font.width(ellipsis)
+        if (maxW <= ellipsisW) return ellipsis
+        var end = text.length
+        while (end > 0 && font.width(text.substring(0, end)) + ellipsisW > maxW) {
+            end--
+        }
+        return text.substring(0, end).trimEnd() + ellipsis
+    }
+
     fun drawIcon(context: GuiGraphicsExtractor, icon: Icon, x: Int, y: Int, size: Int, color: Int = icon.defaultColor) {
         when (icon) {
             is Icon.Glyph -> {
@@ -148,12 +159,17 @@ object UIRenderer {
         bgColor: Int = Colors.BACKGROUND_PANEL
     ) {
         if (maxScroll <= 0f) return
+        val maxAlpha = when (UiConfig.blurMode) {
+            "liquid_glass" -> 0.22f
+            "gaussian" -> 0.60f
+            else -> 0.95f
+        }
         val baseRgb = bgColor and 0x00FFFFFF
 
         if (scrollOffset > 0.5f) {
             val topAlpha = (scrollOffset / 20f).coerceAtMost(1f)
             for (i in 0 until fadeHeight) {
-                val alpha = ((1f - i.toFloat() / fadeHeight) * topAlpha * 0.95f * 255).toInt().coerceIn(0, 255)
+                val alpha = ((1f - i.toFloat() / fadeHeight) * topAlpha * maxAlpha * 255).toInt().coerceIn(0, 255)
                 context.fill(x, y + i, x + w, y + i + 1, baseRgb or (alpha shl 24))
             }
         }
@@ -161,7 +177,7 @@ object UIRenderer {
         if (scrollOffset < maxScroll - 0.5f) {
             val bottomAlpha = ((maxScroll - scrollOffset) / 20f).coerceAtMost(1f)
             for (i in 0 until fadeHeight) {
-                val alpha = ((1f - i.toFloat() / fadeHeight) * bottomAlpha * 0.95f * 255).toInt().coerceIn(0, 255)
+                val alpha = ((1f - i.toFloat() / fadeHeight) * bottomAlpha * maxAlpha * 255).toInt().coerceIn(0, 255)
                 context.fill(x, y + h - i - 1, x + w, y + h - i, baseRgb or (alpha shl 24))
             }
         }
@@ -184,64 +200,5 @@ object UIRenderer {
         } finally {
             context.disableScissor()
         }
-    }
-
-    data class TooltipLine(
-        val text: String,
-        val color: Int,
-        val valueColor: Int = color,
-        val splitAt: Int = -1
-    )
-
-    const val TOOLTIP_PADDING = 6
-    const val TOOLTIP_LINE_SPACING = 2
-    const val TOOLTIP_MAX_WIDTH = 260
-    const val TOOLTIP_MIN_WIDTH = 120
-
-    fun measureTooltipBox(lines: List<TooltipLine>): Pair<Int, Int> {
-        val font = Minecraft.getInstance().font
-        val maxLineW = lines.maxOfOrNull { font.width(it.text) } ?: 0
-        val w = min(TOOLTIP_MAX_WIDTH, max(TOOLTIP_MIN_WIDTH, maxLineW + TOOLTIP_PADDING * 2))
-        val h = lines.size * (font.lineHeight + TOOLTIP_LINE_SPACING) - TOOLTIP_LINE_SPACING + TOOLTIP_PADDING * 2
-        return Pair(w, h)
-    }
-
-    fun drawTooltipBox(context: GuiGraphicsExtractor, boxX: Int, boxY: Int, boxW: Int, boxH: Int, alpha: Float) {
-        val bgAlpha = (alpha * 0xF0).toInt().coerceIn(0, 255)
-        val bgColor = (bgAlpha shl 24) or (Colors.BACKGROUND_PANEL and 0x00FFFFFF)
-        context.fill(boxX, boxY, boxX + boxW, boxY + boxH, bgColor)
-        if (alpha > 0.5f) drawBorder(context, boxX, boxY, boxW, boxH, Colors.BORDER_LIGHT)
-    }
-
-    fun drawTooltipLines(context: GuiGraphicsExtractor, lines: List<TooltipLine>, boxX: Int, startY: Int, alpha: Float) {
-        val font = Minecraft.getInstance().font
-        val textAlpha = (alpha * 255).toInt().coerceIn(0, 255)
-        var textY = startY
-        for (line in lines) {
-            if (line.text.isNotEmpty()) {
-                if (line.splitAt > 0 && line.splitAt < line.text.length) {
-                    val labelPart = line.text.substring(0, line.splitAt)
-                    val valuePart = line.text.substring(line.splitAt)
-                    val labelColor = (textAlpha shl 24) or (line.color and 0x00FFFFFF)
-                    val valColor = (textAlpha shl 24) or (line.valueColor and 0x00FFFFFF)
-                    context.text(font, labelPart, boxX + TOOLTIP_PADDING, textY, labelColor, false)
-                    context.text(font, valuePart, boxX + TOOLTIP_PADDING + font.width(labelPart), textY, valColor, false)
-                } else {
-                    val color = (textAlpha shl 24) or (line.color and 0x00FFFFFF)
-                    context.text(font, line.text, boxX + TOOLTIP_PADDING, textY, color, false)
-                }
-            }
-            textY += font.lineHeight + TOOLTIP_LINE_SPACING
-        }
-    }
-
-    fun clampTooltipPosition(boxX: Float, boxY: Float, boxW: Int, boxH: Int, screenW: Int, screenH: Int): Pair<Float, Float> {
-        var x = boxX
-        var y = boxY
-        if (x + boxW > screenW - 4) x = (screenW - boxW - 4).toFloat()
-        if (x < 4) x = 4f
-        if (y + boxH > screenH - 4) y = (screenH - boxH - 4).toFloat()
-        if (y < 4) y = 4f
-        return Pair(x, y)
     }
 }

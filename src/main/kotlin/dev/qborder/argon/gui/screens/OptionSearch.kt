@@ -3,6 +3,7 @@ package dev.qborder.argon.gui.screens
 import dev.qborder.argon.gui.options.Option
 import dev.qborder.argon.gui.options.OptionGroup
 import dev.qborder.argon.gui.options.OptionPage
+import dev.qborder.argon.gui.options.SupportStatus
 import dev.qborder.argon.util.FuzzyMatcher
 
 object OptionSearch {
@@ -56,15 +57,26 @@ object OptionSearch {
     }
 
     private fun matches(option: Option<*>, query: String): Boolean {
+        if (matchesSelf(option, query)) return true
+        val exp = option.expandable ?: return false
+        return exp.children.any { child -> matches(child, query) }
+    }
+
+    private fun matchesSelf(option: Option<*>, query: String): Boolean {
         if (matchesFuzzy(option.name.string, query)) return true
+        if (option.id?.let { matchesFuzzy(it, query) } == true) return true
         if (option.summary?.string?.let { matchesFuzzy(it, query) } == true) return true
         if (option.tooltip?.string?.let { matchesFuzzy(it, query) } == true) return true
-        val exp = option.expandable ?: return false
-        return exp.children.any { child ->
-            matchesFuzzy(child.name.string, query) ||
-                (child.summary?.string?.let { matchesFuzzy(it, query) } == true) ||
-                (child.tooltip?.string?.let { matchesFuzzy(it, query) } == true)
+        if (option.conflictsWith.any { matchesFuzzy(it.modId, query) || matchesFuzzy(it.modName, query) }) return true
+        if (option.turnsOffWith.any { matchesFuzzy(it.modId, query) || matchesFuzzy(it.modName, query) }) return true
+        val statusMod = when (val status = option.supportStatus) {
+            is SupportStatus.HandledByMod -> status.modName
+            is SupportStatus.ConflictsWithMod -> status.modName
+            is SupportStatus.TurnsOffWithMod -> status.modName
+            is SupportStatus.RequiresMod -> status.modName
+            else -> null
         }
+        return statusMod != null && matchesFuzzy(statusMod, query)
     }
 
     private fun matchesFuzzy(text: String, query: String): Boolean {

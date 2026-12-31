@@ -50,7 +50,7 @@ object OptionListWalker {
         val boolOpts = group.options.filter { it.value is Boolean }
         if (boolOpts.isEmpty()) return null
         val on = boolOpts.count { it.value == true }
-        return "$on/${boolOpts.size} on"
+        return Component.translatable("argon.group.count_summary", on, boolOpts.size).string
     }
 
     fun walk(
@@ -214,6 +214,18 @@ object OptionListWalker {
                 if (isFullWidthChild(first)) {
                     visitor.onNestedChild(first, baseX, yOffset, baseW, clipTop, clipBottom)
                     yOffset += rowHeightFor(first, rowH) + 2
+                    val nested = first.expandable
+                    if (nested != null && nested.state.animationProgress > 0.001f) {
+                        val nestedTotalH = childrenBlockHeight(nested.children, nested.columns, rowH)
+                        val nestedAnimH = (nestedTotalH * nested.state.animationProgress).roundToInt()
+                        if (nestedAnimH > 0) {
+                            val nestedStartY = yOffset
+                            val nestedClipTop = max(clipTop, nestedStartY)
+                            val nestedClipBottom = min(clipBottom, nestedStartY + nestedAnimH)
+                            walkNestedChildren(nested.children, nested.columns, baseX + INDENT, baseW - INDENT, yOffset, rowH, nestedClipTop, nestedClipBottom, visitor)
+                            yOffset = nestedStartY + nestedAnimH
+                        }
+                    }
                     i += 1
                 } else {
                     val second = if (i + 1 < children.size) children[i + 1] else null
@@ -233,6 +245,18 @@ object OptionListWalker {
                 if (yOffset >= clipBottom) break
                 visitor.onNestedChild(nestedChild, baseX, yOffset, baseW, clipTop, clipBottom)
                 yOffset += rowHeightFor(nestedChild, rowH) + 2
+                val nested = nestedChild.expandable
+                if (nested != null && nested.state.animationProgress > 0.001f) {
+                    val nestedTotalH = childrenBlockHeight(nested.children, nested.columns, rowH)
+                    val nestedAnimH = (nestedTotalH * nested.state.animationProgress).roundToInt()
+                    if (nestedAnimH > 0) {
+                        val nestedStartY = yOffset
+                        val nestedClipTop = max(clipTop, nestedStartY)
+                        val nestedClipBottom = min(clipBottom, nestedStartY + nestedAnimH)
+                        walkNestedChildren(nested.children, nested.columns, baseX + INDENT, baseW - INDENT, yOffset, rowH, nestedClipTop, nestedClipBottom, visitor)
+                        yOffset = nestedStartY + nestedAnimH
+                    }
+                }
             }
         }
         return yOffset

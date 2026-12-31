@@ -17,7 +17,6 @@ object OptionRenderer {
 
     const val OPTION_HEIGHT_COMPACT = 28
     const val OPTION_HEIGHT_DESC = 38
-    const val OPTION_HEIGHT = 28
     const val GROUP_HEADER_HEIGHT = 24
     const val GROUP_SPACING = 8
     const val COLLAPSIBLE_CHILD_TINT = 0x20000000
@@ -35,8 +34,6 @@ object OptionRenderer {
 
     private const val APPLY_EFFECT_COLOR_RESTART = 0xFFFF6B6B.toInt()
     private const val APPLY_EFFECT_COLOR_RELOAD = 0xFFFFB347.toInt()
-
-    private const val APPLY_EFFECT_STYLE = 1
 
     val optionHover = mutableMapOf<Option<*>, HoverState>()
     val collapsibleHover = mutableMapOf<Collapsible, HoverState>()
@@ -97,17 +94,24 @@ object OptionRenderer {
 
             @Suppress("UNCHECKED_CAST")
             val control = option.control as Control<Any>
-            control.render(context, x, y, w, h, mouseX, mouseY, focused)
+            val enabled = option.isEnabled
+            control.render(context, x, y, w, h, if (enabled) mouseX else -1, if (enabled) mouseY else -1, focused && enabled)
 
             val controlRight = x + w - CONTROL_PADDING
+            if (!enabled) {
+                val controlW = max(CONTROL_WIDTH, control.renderedWidth())
+                val dimLeft = (controlRight - controlW - if (exp != null) 22 else 4).coerceAtLeast(x)
+                UIRenderer.fill(context, dimLeft, y, (x + w) - dimLeft, h, 0x80101418.toInt())
+            }
             if (exp != null) {
                 val chevronX = controlRight - control.renderedWidth() - 16
-                UIRenderer.drawRotatedChevron(context, chevronX, textY, exp.state.animationProgress, Colors.FOREGROUND_DIM)
+                val chevronColor = if (enabled) Colors.FOREGROUND_DIM else Colors.FOREGROUND_DISABLED
+                UIRenderer.drawRotatedChevron(context, chevronX, textY, exp.state.animationProgress, chevronColor)
             }
 
             if (option.isModifiedFromDefault) {
                 val bounds = resetButtonBounds(option, x, y, w, h)
-                val rHovered = mouseX in bounds[0] until (bounds[0] + bounds[2]) && mouseY in bounds[1] until (bounds[1] + bounds[3])
+                val rHovered = enabled && mouseX in bounds[0] until (bounds[0] + bounds[2]) && mouseY in bounds[1] until (bounds[1] + bounds[3])
                 val rColor = if (rHovered) Colors.FOREGROUND else Colors.FOREGROUND_DISABLED
                 UIRenderer.drawText(context, resetLabel(), bounds[0], UIRenderer.textCenterY(y, h), rColor)
             }
@@ -162,6 +166,14 @@ object OptionRenderer {
         }
     }
 
+    private fun titleAreaRight(option: Option<*>, x: Int, w: Int): Int {
+        val font = Minecraft.getInstance().font
+        val controlW = max(CONTROL_WIDTH, option.control.renderedWidth())
+        val extra = if (option.expandable != null) 24 else 8
+        val resetReserve = if (option.isModifiedFromDefault) font.width(resetLabel()) + 8 else 0
+        return (x + w - CONTROL_PADDING - controlW - extra - resetReserve).coerceAtLeast(x + NAME_PADDING + 24)
+    }
+
     private fun renderApplyEffectIndicator(
         context: GuiGraphicsExtractor, option: Option<*>,
         x: Int, y: Int, w: Int, h: Int, textY: Int,
@@ -169,49 +181,35 @@ object OptionRenderer {
     ) {
         val effect = option.applyEffect ?: return
         if (effect == ApplyEffect.INSTANT) return
+        val showBadge = option.hasChanged || (pendingRestart && effect == ApplyEffect.RESTART_GAME)
+        if (!showBadge) return
         val effectColor = if (effect == ApplyEffect.RESTART_GAME) APPLY_EFFECT_COLOR_RESTART else APPLY_EFFECT_COLOR_RELOAD
-
-        when (APPLY_EFFECT_STYLE) {
-            1 -> {
-                val showBadge = option.hasChanged || (pendingRestart && effect == ApplyEffect.RESTART_GAME)
-                if (!showBadge) return
-                val effectText = if (effect == ApplyEffect.RESTART_GAME) "RESTART" else "RELOAD"
-                val font = Minecraft.getInstance().font
-                val nameW = font.width(option.name)
-                val badgeX = x + NAME_PADDING + nameW + BADGE_GAP + (option.badge?.let { it.width() + BADGE_GAP } ?: 0)
-                val badgeW = font.width(effectText) + 8
-                val badgeH = 11
-                val inlineLine = option.summary ?: option.tooltip
-                val badgeY = if (UiConfig.showInlineDesc && inlineLine != null && inlineLine.string.isNotBlank()) {
-                    y + 6
-                } else {
-                    y + (h - badgeH) / 2
-                }
-                val fill = Colors.withAlpha(effectColor, 0.16f)
-                val border = Colors.withAlpha(effectColor, 0.45f)
-                UIRenderer.fill(context, badgeX + 1, badgeY, badgeW - 2, badgeH, fill)
-                UIRenderer.fill(context, badgeX, badgeY + 1, 1, badgeH - 2, fill)
-                UIRenderer.fill(context, badgeX + badgeW - 1, badgeY + 1, 1, badgeH - 2, fill)
-                UIRenderer.fill(context, badgeX + 1, badgeY, badgeW - 2, 1, border)
-                UIRenderer.fill(context, badgeX + 1, badgeY + badgeH - 1, badgeW - 2, 1, border)
-                UIRenderer.fill(context, badgeX, badgeY + 1, 1, badgeH - 2, border)
-                UIRenderer.fill(context, badgeX + badgeW - 1, badgeY + 1, 1, badgeH - 2, border)
-                UIRenderer.drawText(context, effectText, badgeX + 4, badgeY + (badgeH - font.lineHeight) / 2 + 1, effectColor)
-            }
-            2 -> {
-                if (!option.hasChanged) return
-                val effectText = if (effect == ApplyEffect.RESTART_GAME) "[ restart ]" else "[ reload ]"
-                val font = Minecraft.getInstance().font
-                val textW = font.width(effectText)
-                val labelX = x + w - CONTROL_WIDTH - textW - 10
-                UIRenderer.drawText(context, effectText, labelX, textY, Colors.withAlpha(effectColor, 0.70f))
-            }
-            3 -> {
-                val lineH = h - 8
-                val lineY = y + 4
-                UIRenderer.fill(context, x + w - 4, lineY, 3, lineH, Colors.withAlpha(effectColor, 0.60f))
-            }
+        val effectText = if (effect == ApplyEffect.RESTART_GAME) "RESTART" else "RELOAD"
+        val font = Minecraft.getInstance().font
+        val maxRight = titleAreaRight(option, x, w)
+        val badgeW = font.width(effectText) + 8
+        val badgeH = 11
+        val nameW = font.width(option.name)
+        val optBadgeW = option.badge?.let { it.width() + BADGE_GAP } ?: 0
+        val optBadgeFits = x + NAME_PADDING + nameW + BADGE_GAP + (option.badge?.width() ?: 0) <= maxRight
+        val badgeX = x + NAME_PADDING + nameW + BADGE_GAP + (if (optBadgeFits) optBadgeW else 0)
+        if (badgeX + badgeW > maxRight) return
+        val inlineLine = option.summary ?: option.tooltip
+        val badgeY = if (UiConfig.showInlineDesc && inlineLine != null && inlineLine.string.isNotBlank()) {
+            y + 6
+        } else {
+            y + (h - badgeH) / 2
         }
+        val fill = Colors.withAlpha(effectColor, 0.16f)
+        val border = Colors.withAlpha(effectColor, 0.45f)
+        UIRenderer.fill(context, badgeX + 1, badgeY, badgeW - 2, badgeH, fill)
+        UIRenderer.fill(context, badgeX, badgeY + 1, 1, badgeH - 2, fill)
+        UIRenderer.fill(context, badgeX + badgeW - 1, badgeY + 1, 1, badgeH - 2, fill)
+        UIRenderer.fill(context, badgeX + 1, badgeY, badgeW - 2, 1, border)
+        UIRenderer.fill(context, badgeX + 1, badgeY + badgeH - 1, badgeW - 2, 1, border)
+        UIRenderer.fill(context, badgeX, badgeY + 1, 1, badgeH - 2, border)
+        UIRenderer.fill(context, badgeX + badgeW - 1, badgeY + 1, 1, badgeH - 2, border)
+        UIRenderer.drawText(context, effectText, badgeX + 4, badgeY + (badgeH - font.lineHeight) / 2 + 1, effectColor)
     }
 
     fun renderCollapsible(
@@ -273,8 +271,10 @@ object OptionRenderer {
         val font = Minecraft.getInstance().font
         val textY = if (showDesc) y + 7 else UIRenderer.textCenterY(y, h)
         val nameX = x + NAME_PADDING
+        val maxRight = titleAreaRight(option, x, w)
+        val maxNameW = (maxRight - nameX).coerceAtLeast(24)
         val baseColor = if (option.isEnabled) Colors.FOREGROUND else Colors.FOREGROUND_DISABLED
-        val rawName = option.name.string
+        val rawName = UIRenderer.ellipsize(option.name.string, maxNameW, font)
 
         if (query.isNotEmpty()) {
             val lowerName = rawName.lowercase()
@@ -298,34 +298,24 @@ object OptionRenderer {
                 UIRenderer.drawText(context, rawName, nameX, textY, Colors.withAlpha(baseColor, 0.45f))
             }
         } else {
-            UIRenderer.drawText(context, option.name, nameX, textY, baseColor)
+            UIRenderer.drawText(context, rawName, nameX, textY, baseColor)
         }
 
         option.badge?.let {
-            val badgeX = nameX + UIRenderer.textWidth(option.name) + BADGE_GAP
-            val badgeY = if (showDesc) textY - 1 else y + (h - it.height()) / 2
-            it.render(context, badgeX, badgeY)
+            val badgeX = nameX + font.width(rawName) + BADGE_GAP
+            if (badgeX + it.width() <= maxRight) {
+                val badgeY = if (showDesc) textY - 1 else y + (h - it.height()) / 2
+                it.render(context, badgeX, badgeY)
+            }
         }
 
         if (showDesc) {
             val controlW = max(CONTROL_WIDTH, option.control.renderedWidth())
             val maxW = (w - NAME_PADDING - controlW - CONTROL_PADDING * 2).coerceAtLeast(40)
-            val desc = ellipsize(inlineLine.string, maxW, font)
+            val desc = UIRenderer.ellipsize(inlineLine.string, maxW, font)
             val descColor = if (option.isEnabled) Colors.FOREGROUND_DIM else Colors.FOREGROUND_DISABLED
             UIRenderer.drawText(context, desc, nameX, textY + font.lineHeight + 3, descColor)
         }
-    }
-
-    private fun ellipsize(text: String, maxW: Int, font: net.minecraft.client.gui.Font): String {
-        if (font.width(text) <= maxW) return text
-        val ellipsis = "..."
-        val ellipsisW = font.width(ellipsis)
-        if (maxW <= ellipsisW) return ellipsis
-        var end = text.length
-        while (end > 0 && font.width(text.substring(0, end)) + ellipsisW > maxW) {
-            end--
-        }
-        return text.substring(0, end).trimEnd() + ellipsis
     }
 
     private fun renderCollapsibleHeader(context: GuiGraphicsExtractor, col: Collapsible, x: Int, y: Int, w: Int, h: Int, mouseX: Int, mouseY: Int, summary: String? = null) {

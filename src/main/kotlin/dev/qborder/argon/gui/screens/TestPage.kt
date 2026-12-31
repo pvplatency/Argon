@@ -11,6 +11,7 @@ import dev.qborder.argon.gui.options.SliderControl
 import dev.qborder.argon.gui.options.SubPageControl
 import dev.qborder.argon.gui.options.TickBoxControl
 import dev.qborder.argon.gui.render.Colors
+import dev.qborder.argon.gui.widgets.ArgonToast
 import dev.qborder.argon.gui.widgets.Badge
 import dev.qborder.argon.gui.widgets.ButtonVariant
 import dev.qborder.argon.gui.widgets.Modal
@@ -76,6 +77,8 @@ object TestPage {
             .group(buildSlidersGroup())
             .group(buildBadgesGroup())
             .group(buildModalsGroup(showModal))
+            .group(buildChangelogTestGroup(showModal))
+            .group(buildToastsGroup())
             .build()
     }
 
@@ -437,6 +440,197 @@ object TestPage {
                                 .action(Component.literal("Action B"), ButtonVariant.DANGER) { }
                                 .build()
                         )
+                    })
+                    .binding({ false }, { })
+                    .build()
+            )
+            .build()
+    }
+
+    private fun buildChangelogTestGroup(showModal: (Modal) -> Unit): OptionGroup {
+        return OptionGroup.builder()
+            .name(Component.literal("Changelog Modals"))
+            .option(
+                Option.builder<Boolean>()
+                    .id("test_changelog_live")
+                    .name(Component.literal("What's New (Live)"))
+                    .tooltip(Component.literal("Opens the real dynamic changelog populated from NEW-badged features."))
+                    .badge(Badge.dev())
+                    .control(ActionControl.of(Component.translatable("argon.test.open")) {
+                        showModal(ChangelogModal.createModal())
+                    })
+                    .binding({ false }, { })
+                    .build()
+            )
+            .option(
+                Option.builder<Boolean>()
+                    .id("test_changelog_mixed")
+                    .name(Component.literal("Changelog Mixed (+/~/-)"))
+                    .tooltip(Component.literal("Previews added green [+], modified orange-yellow [~], and removed red [-] rows."))
+                    .badge(Badge.dev())
+                    .control(ActionControl.of(Component.translatable("argon.test.open")) {
+                        showModal(
+                            Modal.changelog(
+                                version = "1.2.0-dev",
+                                entries = listOf(
+                                    Modal.ChangelogEntry(
+                                        Modal.ChangeKind.ADDED,
+                                        Component.literal("Dropped Item Physics"),
+                                        Component.literal("Tumbles dropped items and lays them flat on the ground on the GPU."),
+                                        Badge.newFeature()
+                                    ),
+                                    Modal.ChangelogEntry(
+                                        Modal.ChangeKind.MODIFIED,
+                                        Component.literal("About Page Layout"),
+                                        Component.literal("Shows active Graphics API, Java version, links, and only loaded mods."),
+                                        Badge.beta()
+                                    ),
+                                    Modal.ChangelogEntry(
+                                        Modal.ChangeKind.MODIFIED,
+                                        Component.literal("Blur Radius Control"),
+                                        Component.literal("Dims and locks the slider when backdrop blur is set to Off or Vanilla."),
+                                        Badge.exp()
+                                    ),
+                                    Modal.ChangelogEntry(
+                                        Modal.ChangeKind.REMOVED,
+                                        Component.literal("Dead Apply Effect Branches"),
+                                        Component.literal("Dropped unused indicator styles and kept the pill badge next to titles."),
+                                        Badge.dev()
+                                    )
+                                )
+                            )
+                        )
+                    })
+                    .binding({ false }, { })
+                    .build()
+            )
+            .option(
+                Option.builder<Boolean>()
+                    .id("test_changelog_scroll")
+                    .name(Component.literal("Changelog Scrollable"))
+                    .tooltip(Component.literal("Tests scissor clipping, scrollbar, and mouse wheel scrolling with 12 entries."))
+                    .badge(Badge.dev())
+                    .control(ActionControl.of(Component.translatable("argon.test.open")) {
+                        val entries = (1..12).map { i ->
+                            val kind = when (i % 3) {
+                                1 -> Modal.ChangeKind.ADDED
+                                2 -> Modal.ChangeKind.MODIFIED
+                                else -> Modal.ChangeKind.REMOVED
+                            }
+                            val badge = when (i % 4) {
+                                0 -> Badge.dev()
+                                1 -> Badge.newFeature()
+                                2 -> Badge.beta()
+                                else -> Badge.exp()
+                            }
+                            Modal.ChangelogEntry(
+                                kind = kind,
+                                title = Component.literal("Sample Change Entry $i"),
+                                description = Component.literal("Muted description text wrapping cleanly inside the custom changelog modal viewport."),
+                                badge = badge
+                            )
+                        }
+                        showModal(Modal.changelog(version = "2.0.0-scroll", entries = entries))
+                    })
+                    .binding({ false }, { })
+                    .build()
+            )
+            .option(
+                Option.builder<Boolean>()
+                    .id("test_changelog_minimal")
+                    .name(Component.literal("Changelog Minimal"))
+                    .tooltip(Component.literal("Compact modal with short titles and no descriptions."))
+                    .badge(Badge.dev())
+                    .control(ActionControl.of(Component.translatable("argon.test.open")) {
+                        showModal(
+                            Modal.changelog(
+                                version = "0.9.9",
+                                subtitle = null,
+                                entries = listOf(
+                                    Modal.ChangelogEntry(Modal.ChangeKind.ADDED, Component.literal("Quick Support Copy")),
+                                    Modal.ChangelogEntry(Modal.ChangeKind.MODIFIED, Component.literal("Apply Dirty Count Badge"))
+                                )
+                            )
+                        )
+                    })
+                    .binding({ false }, { })
+                    .build()
+            )
+            .option(
+                Option.builder<Boolean>()
+                    .id("test_changelog_reset_seen")
+                    .name(Component.literal("Reset Seen Version"))
+                    .tooltip(Component.literal("Clears last_seen_version so the automatic What's New modal triggers on next screen open."))
+                    .badge(Badge.dev())
+                    .control(ActionControl.of(Component.literal("Reset")) {
+                        dev.qborder.argon.cfg.UiConfig.lastSeenVersion = ""
+                        dev.qborder.argon.cfg.UiConfig.save()
+                    })
+                    .binding({ false }, { })
+                    .build()
+            )
+            .build()
+    }
+
+    private fun buildToastsGroup(): OptionGroup {
+        return OptionGroup.builder()
+            .name(Component.literal("Toasts"))
+            .option(
+                Option.builder<Boolean>()
+                    .id("test_toast_info")
+                    .name(Component.literal("Info Toast"))
+                    .tooltip(Component.literal("Shows an accent-colored info toast using the active theme."))
+                    .badge(Badge.dev())
+                    .control(ActionControl.of(Component.literal("Show")) {
+                        ArgonToast.info(
+                            Component.literal("Info Toast"),
+                            Component.literal("Uses the active accent color and smooth cubic easing.")
+                        )
+                    })
+                    .binding({ false }, { })
+                    .build()
+            )
+            .option(
+                Option.builder<Boolean>()
+                    .id("test_toast_warning")
+                    .name(Component.literal("Restart Warning Toast"))
+                    .tooltip(Component.literal("Shows the deduplicated restart-required warning toast."))
+                    .badge(Badge.dev())
+                    .control(ActionControl.of(Component.literal("Show")) {
+                        ArgonToast.warning(
+                            Component.translatable("argon.toast.restart.title"),
+                            Component.translatable("argon.toast.restart.body"),
+                            ArgonToast.RESTART_TOKEN
+                        )
+                    })
+                    .binding({ false }, { })
+                    .build()
+            )
+            .option(
+                Option.builder<Boolean>()
+                    .id("test_toast_error")
+                    .name(Component.literal("Error Toast"))
+                    .tooltip(Component.literal("Shows a red error toast with wrapped body text."))
+                    .badge(Badge.dev())
+                    .control(ActionControl.of(Component.literal("Show")) {
+                        ArgonToast.error(
+                            Component.literal("Error Toast"),
+                            Component.literal("Something failed and needs attention. Wrapping check across multiple lines.")
+                        )
+                    })
+                    .binding({ false }, { })
+                    .build()
+            )
+            .option(
+                Option.builder<Boolean>()
+                    .id("test_toast_stack")
+                    .name(Component.literal("Stack 3 Toasts"))
+                    .tooltip(Component.literal("Fires info, warning, and error toasts together to check slot stacking."))
+                    .badge(Badge.dev())
+                    .control(ActionControl.of(Component.literal("Show")) {
+                        ArgonToast.info(Component.literal("First Toast"), Component.literal("Top slot."))
+                        ArgonToast.warning(Component.literal("Second Toast"), Component.literal("Middle slot."))
+                        ArgonToast.error(Component.literal("Third Toast"), Component.literal("Bottom slot."))
                     })
                     .binding({ false }, { })
                     .build()

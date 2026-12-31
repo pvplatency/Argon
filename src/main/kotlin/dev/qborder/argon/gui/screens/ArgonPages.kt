@@ -1,6 +1,7 @@
 package dev.qborder.argon.gui.screens
 
 import dev.qborder.argon.advancement.AdvancementConfig
+import dev.qborder.argon.blockentity.compat.ModCompat
 import dev.qborder.argon.blockentity.config.BlockEntityConfig
 import dev.qborder.argon.blockentity.config.BlockEntityOption
 import dev.qborder.argon.cfg.ApplyEffect
@@ -12,7 +13,12 @@ import dev.qborder.argon.cfg.FeatureRegistry
 import dev.qborder.argon.cfg.OptionImpact
 import dev.qborder.argon.cfg.UiConfig
 import dev.qborder.argon.chunks.ChunkLoadConfig
+import dev.qborder.argon.cull.EntityCullConfig
 import dev.qborder.argon.cull.LeafCullConfig
+import dev.qborder.argon.entity.EntityMeshCache
+import dev.qborder.argon.entity.EntityRenderConfig
+import dev.qborder.argon.item.ItemRenderConfig
+import dev.qborder.argon.gui.options.ActionControl
 import dev.qborder.argon.gui.options.Option
 import dev.qborder.argon.gui.options.OptionFlag
 import dev.qborder.argon.gui.options.OptionGroup
@@ -21,7 +27,9 @@ import dev.qborder.argon.gui.options.SliderControl
 import dev.qborder.argon.gui.options.TickBoxControl
 import dev.qborder.argon.gui.widgets.Badge
 import dev.qborder.argon.locator.LocatorConfig
+import dev.qborder.argon.logging.AsyncLogConfig
 import dev.qborder.argon.pack.PackConfig
+import dev.qborder.argon.pregen.PregenConfig
 import dev.qborder.argon.startup.StartupConfig
 import dev.qborder.argon.text.TextConfig
 import net.minecraft.network.chat.Component
@@ -34,21 +42,39 @@ object ArgonPages {
             val pageBuilder = OptionPage.builder()
                 .name(Component.translatable(nameKey))
 
-            val customIds = setOf(
-                "cull_leaves",
-                "optimize_text_rendering",
-                "optimize_block_entities",
-                "fast_chunk_loading",
-                "async_structure_locator",
-                "optimize_advancements",
-                "fast_resource_packs",
-                "fast_startup"
+            val graphicsCustom = listOf(
+                createLeafCullingOption(),
+                createEntityCullingOption(),
+                createInstancedEntitiesOption(),
+                createInstancedItemsOption(),
+                createTextOption(),
+                createStaticPropsOption()
+            )
+            val chunkCustom = listOf(
+                createChunkLoadingOption(),
+                createPregenOption()
+            )
+            val simulationCustom = listOf(
+                createLocatorOption(),
+                createAdvancementsOption()
+            )
+            val miscCustom = listOf(
+                createResourcePacksOption(),
+                createStartupOption(),
+                createAsyncLoggingOption()
             )
 
+            val builtOptions = when (category) {
+                Category.GRAPHICS -> graphicsCustom
+                Category.WORLD -> chunkCustom + simulationCustom
+                Category.MISC -> miscCustom
+            }
+            val builtIds = builtOptions.mapNotNull { it.id }.toSet()
+
             val registered = FeatureRegistry.byCategory(category)
-                .filter { it.id() !in customIds }
+                .filter { it.id() !in builtIds && !it.id().startsWith("test_") }
                 .map { feature ->
-                    val effect = feature.effect()
+                    val effect = feature.effect() ?: ApplyEffect.INSTANT
                     val optBuilder = Option.builder<Boolean>()
                         .id(feature.id())
                         .name(Component.translatable(feature.nameKey()))
@@ -74,33 +100,28 @@ object ArgonPages {
                 Category.GRAPHICS -> {
                     val rendering = OptionGroup.builder()
                         .name(Component.translatable("argon.group.rendering"))
-                    rendering.option(createLeafCullingOption())
-                    rendering.option(createTextOption())
-                    rendering.option(createStaticPropsOption())
+                    graphicsCustom.forEach { rendering.option(it) }
                     registered.forEach { rendering.option(it) }
                     pageBuilder.group(rendering.build())
                 }
                 Category.WORLD -> {
                     val chunks = OptionGroup.builder()
                         .name(Component.translatable("argon.group.chunks"))
-                        .option(createChunkLoadingOption())
-                        .build()
+                    chunkCustom.forEach { chunks.option(it) }
 
                     val simulation = OptionGroup.builder()
                         .name(Component.translatable("argon.group.simulation"))
-                        .option(createLocatorOption())
-                        .option(createAdvancementsOption())
+                    simulationCustom.forEach { simulation.option(it) }
                     registered.forEach { simulation.option(it) }
 
-                    pageBuilder.group(chunks)
+                    pageBuilder.group(chunks.build())
                     pageBuilder.group(simulation.build())
                 }
                 Category.MISC -> {
                     val general = OptionGroup.builder()
                         .name(Component.translatable("argon.group.general"))
                     registered.forEach { general.option(it) }
-                    general.option(createResourcePacksOption())
-                    general.option(createStartupOption())
+                    miscCustom.forEach { general.option(it) }
                     pageBuilder.group(general.build())
                 }
             }
@@ -109,12 +130,15 @@ object ArgonPages {
         }
     }
 
+    private fun trackedModName(modId: String): String =
+        Component.translatable(ModCompat.trackedModNameKey(modId)).string
+
     private fun featureOption(
         feature: Feature,
         nameKey: String,
-        summaryKey: String,
         descKey: String,
         children: List<Option<*>>,
+        summaryKey: String = feature.summaryKey(),
         defaultExpanded: Boolean = false
     ): Option.Builder<Boolean> {
         val builder = Option.builder<Boolean>()
@@ -169,9 +193,158 @@ object ArgonPages {
             subToggle("argon.cull.powder_snow", "leaf_cull_powder_snow", { LeafCullConfig.powderSnow }, { LeafCullConfig.powderSnow = it }, OptionImpact.LOW, ApplyEffect.RELOAD_CHUNKS)
         )
 
-        return featureOption(ArgonFeatures.CULL_LEAVES, "argon.cull.master", "argon.feature.cull_leaves.summary", "argon.cull.master.desc", children)
-            .turnsOffWith("moreculling", "More Culling")
+        return featureOption(ArgonFeatures.CULL_LEAVES, "argon.cull.master", "argon.cull.master.desc", children)
+            .turnsOffWith("moreculling", trackedModName("moreculling"))
             .build()
+    }
+
+    private fun createEntityCullingOption(): Option<Boolean> {
+        val maxRange = Option.builder<Int>()
+            .id("entity_cull_range")
+            .name(Component.translatable("argon.entity_cull.range"))
+            .tooltip(Component.translatable("argon.entity_cull.range.desc"))
+            .control(SliderControl.of(EntityCullConfig.maxRange, 16, 256, 8))
+            .binding({ EntityCullConfig.maxRange }, { EntityCullConfig.maxRange = it })
+            .defaultValue(96)
+            .applyEffect(ApplyEffect.INSTANT)
+            .impact(OptionImpact.MEDIUM)
+            .build()
+
+        val maxTests = Option.builder<Int>()
+            .id("entity_cull_tests")
+            .name(Component.translatable("argon.entity_cull.tests"))
+            .tooltip(Component.translatable("argon.entity_cull.tests.desc"))
+            .control(SliderControl.of(EntityCullConfig.maxTestsPerFrame, 4, 128, 4))
+            .binding({ EntityCullConfig.maxTestsPerFrame }, { EntityCullConfig.maxTestsPerFrame = it })
+            .defaultValue(24)
+            .applyEffect(ApplyEffect.INSTANT)
+            .impact(OptionImpact.MEDIUM)
+            .build()
+
+        val refreshMs = Option.builder<Int>()
+            .id("entity_cull_refresh_ms")
+            .name(Component.translatable("argon.entity_cull.refresh_ms"))
+            .tooltip(Component.translatable("argon.entity_cull.refresh_ms.desc"))
+            .control(SliderControl.of(EntityCullConfig.refreshMs, 40, 1000, 20))
+            .binding({ EntityCullConfig.refreshMs }, { EntityCullConfig.refreshMs = it })
+            .defaultValue(120)
+            .applyEffect(ApplyEffect.INSTANT)
+            .impact(OptionImpact.LOW)
+            .build()
+
+        val children = listOf<Option<*>>(
+            maxRange,
+            maxTests,
+            refreshMs,
+            subToggle("argon.entity_cull.skip_named", "entity_cull_skip_named", { EntityCullConfig.skipNamed }, { EntityCullConfig.skipNamed = it }, OptionImpact.NONE, ApplyEffect.INSTANT)
+        )
+
+        return featureOption(
+            ArgonFeatures.ENTITY_CULLING,
+            "argon.entity_cull.master",
+            "argon.entity_cull.master.desc",
+            children
+        )
+            .turnsOffWith("entityculling", "EntityCulling")
+            .build()
+    }
+
+    private fun createAsyncLoggingOption(): Option<Boolean> {
+        val queueCap = Option.builder<Int>()
+            .id("async_log_queue")
+            .name(Component.translatable("argon.async_log.queue"))
+            .tooltip(Component.translatable("argon.async_log.queue.desc"))
+            .control(SliderControl.of(AsyncLogConfig.queueCapacity, 1024, 65536, 1024))
+            .binding({ AsyncLogConfig.queueCapacity }, { AsyncLogConfig.queueCapacity = it })
+            .defaultValue(16384)
+            .applyEffect(ApplyEffect.RESTART_GAME)
+            .flag(OptionFlag.REQUIRES_GAME_RESTART)
+            .impact(OptionImpact.LOW)
+            .build()
+
+        val children = listOf<Option<*>>(
+            queueCap,
+            subToggle("argon.async_log.redirect_sysout", "async_log_sysout", { AsyncLogConfig.redirectSysOut }, { AsyncLogConfig.redirectSysOut = it }, OptionImpact.LOW, ApplyEffect.RESTART_GAME),
+            subToggle("argon.async_log.filter_enabled", "async_log_filter", { AsyncLogConfig.filterEnabled }, { AsyncLogConfig.filterEnabled = it }, OptionImpact.LOW, ApplyEffect.INSTANT),
+            subToggle("argon.async_log.filter_sysout", "async_log_filter_sysout", { AsyncLogConfig.filterSysOut }, { AsyncLogConfig.filterSysOut = it }, OptionImpact.LOW, ApplyEffect.RESTART_GAME)
+        )
+
+        return featureOption(
+            ArgonFeatures.ASYNC_LOGGING,
+            "argon.async_log.master",
+            "argon.async_log.master.desc",
+            children
+        )
+            .turnsOffWith("asynclogger", "AsyncLogger")
+            .turnsOffWith("logbegone", "Log Begone")
+            .build()
+    }
+
+    private fun createInstancedEntitiesOption(): Option<Boolean> {
+        val minBatchSize = Option.builder<Int>()
+            .id("entity_min_batch_size")
+            .name(Component.translatable("argon.entity.min_batch_size"))
+            .tooltip(Component.translatable("argon.entity.min_batch_size.desc"))
+            .control(SliderControl.of(EntityRenderConfig.minBatchSize, 2, 16, 1))
+            .binding({ EntityRenderConfig.minBatchSize }, { EntityRenderConfig.minBatchSize = it })
+            .defaultValue(2)
+            .applyEffect(ApplyEffect.INSTANT)
+            .impact(OptionImpact.MEDIUM)
+            .build()
+
+        val clearCache = Option.builder<Boolean>()
+            .id("entity_clear_cache")
+            .name(Component.translatable("argon.entity.clear_cache"))
+            .tooltip(Component.translatable("argon.entity.clear_cache.desc"))
+            .control(ActionControl.of(Component.translatable("argon.entity.clear_cache.btn")) {
+                EntityMeshCache.clearCache()
+            })
+            .binding({ false }, { })
+            .applyEffect(ApplyEffect.INSTANT)
+            .impact(OptionImpact.NONE)
+            .build()
+
+        val children = listOf<Option<*>>(
+            minBatchSize,
+            subToggle("argon.entity.disk_cache", "entity_disk_cache", { EntityRenderConfig.diskCache }, { EntityRenderConfig.diskCache = it }, OptionImpact.LOW, ApplyEffect.INSTANT),
+            subToggle("argon.entity.disable_with_shaders", "entity_disable_with_shaders", { EntityRenderConfig.disableWithShaders }, { EntityRenderConfig.disableWithShaders = it }, OptionImpact.NONE, ApplyEffect.INSTANT),
+            clearCache
+        )
+
+        return featureOption(
+            ArgonFeatures.INSTANCED_ENTITIES,
+            "argon.entity.master",
+            "argon.entity.master.desc",
+            children
+        ).build()
+    }
+
+    private fun createInstancedItemsOption(): Option<Boolean> {
+        val budget = Option.builder<Int>()
+            .id("item_budget_ms")
+            .name(Component.translatable("argon.item.budget_ms"))
+            .tooltip(Component.translatable("argon.item.budget_ms.desc"))
+            .control(SliderControl.of(ItemRenderConfig.budgetMs.toInt(), 0, 20, 1))
+            .binding({ ItemRenderConfig.budgetMs.toInt() }, { ItemRenderConfig.budgetMs = it.toDouble() })
+            .defaultValue(2)
+            .applyEffect(ApplyEffect.INSTANT)
+            .impact(OptionImpact.MEDIUM)
+            .build()
+
+        val children = listOf<Option<*>>(
+            subToggle("argon.item.dropped_fast_path", "item_dropped_fast_path", { ItemRenderConfig.droppedFastPath }, { ItemRenderConfig.droppedFastPath = it }, OptionImpact.HIGH, ApplyEffect.INSTANT),
+            subToggle("argon.item.tumbling_drops", "item_tumbling_drops", { ItemRenderConfig.tumblingDrops }, { ItemRenderConfig.tumblingDrops = it }, OptionImpact.LOW, ApplyEffect.INSTANT),
+            subToggle("argon.item.skip_visibility", "item_skip_visibility", { ItemRenderConfig.skipVisibilityChecks }, { ItemRenderConfig.skipVisibilityChecks = it }, OptionImpact.MEDIUM, ApplyEffect.INSTANT),
+            subToggle("argon.item.disable_with_shaders", "item_disable_with_shaders", { ItemRenderConfig.disableWithShaders }, { ItemRenderConfig.disableWithShaders = it }, OptionImpact.NONE, ApplyEffect.INSTANT),
+            budget
+        )
+
+        return featureOption(
+            ArgonFeatures.INSTANCED_ITEMS,
+            "argon.item.master",
+            "argon.item.master.desc",
+            children
+        ).build()
     }
 
     private fun createTextOption(): Option<Boolean> {
@@ -180,7 +353,7 @@ object ArgonPages {
             subToggle("argon.text.baked_variants", "text_baked_variants", { TextConfig.bakedVariants }, { TextConfig.bakedVariants = it }, OptionImpact.MEDIUM, ApplyEffect.INSTANT)
         )
 
-        return featureOption(ArgonFeatures.OPTIMIZE_TEXT_RENDERING, "argon.text.master", "argon.feature.optimize_text_rendering.summary", "argon.text.master.desc", children).build()
+        return featureOption(ArgonFeatures.OPTIMIZE_TEXT_RENDERING, "argon.text.master", "argon.text.master.desc", children).build()
     }
 
     private fun createLocatorOption(): Option<Boolean> {
@@ -229,7 +402,7 @@ object ArgonPages {
             subToggle("argon.locator.remove_offer", "locator_remove_offer", { LocatorConfig.removeInvalidOffer }, { LocatorConfig.removeInvalidOffer = it }, OptionImpact.NONE, ApplyEffect.INSTANT)
         )
 
-        return featureOption(ArgonFeatures.ASYNC_STRUCTURE_LOCATOR, "argon.locator.master", "argon.feature.async_structure_locator.summary", "argon.locator.master.desc", children).build()
+        return featureOption(ArgonFeatures.ASYNC_STRUCTURE_LOCATOR, "argon.locator.master", "argon.locator.master.desc", children).build()
     }
 
     private fun createAdvancementsOption(): Option<Boolean> {
@@ -241,8 +414,8 @@ object ArgonPages {
             subToggle("argon.adv.disable_recipes", "adv_disable_recipes", { AdvancementConfig.disableRecipeAdvancements }, { AdvancementConfig.disableRecipeAdvancements = it }, OptionImpact.HIGH, ApplyEffect.RESTART_GAME)
         )
 
-        return featureOption(ArgonFeatures.OPTIMIZE_ADVANCEMENTS, "argon.adv.master", "argon.feature.optimize_advancements.summary", "argon.adv.master.desc", children)
-            .turnsOffWith("achiopt", "AchievementOptimizer")
+        return featureOption(ArgonFeatures.OPTIMIZE_ADVANCEMENTS, "argon.adv.master", "argon.adv.master.desc", children)
+            .turnsOffWith("achiopt", trackedModName("achiopt"))
             .build()
     }
 
@@ -324,6 +497,28 @@ object ArgonPages {
             .impact(OptionImpact.MEDIUM)
             .build()
 
+        val workers = Option.builder<Int>()
+            .id("chunks_workers")
+            .name(Component.translatable("argon.chunks.workers"))
+            .tooltip(Component.translatable("argon.chunks.workers.desc"))
+            .control(SliderControl.of(ChunkLoadConfig.configuredWorkers, 0, 32, 1))
+            .binding({ ChunkLoadConfig.configuredWorkers }, { ChunkLoadConfig.setConfiguredWorkers(it) })
+            .defaultValue(0)
+            .applyEffect(ApplyEffect.INSTANT)
+            .impact(OptionImpact.HIGH)
+            .build()
+
+        val compression = Option.builder<Int>()
+            .id("chunks_compression")
+            .name(Component.translatable("argon.chunks.compression"))
+            .tooltip(Component.translatable("argon.chunks.compression.desc"))
+            .control(SliderControl.of(ChunkLoadConfig.compressionLevel, 1, 9, 1))
+            .binding({ ChunkLoadConfig.compressionLevel }, { ChunkLoadConfig.compressionLevel = it })
+            .defaultValue(1)
+            .applyEffect(ApplyEffect.INSTANT)
+            .impact(OptionImpact.MEDIUM)
+            .build()
+
         val rates = Option.subSection(
             "chunks_sec_rates",
             Component.translatable("argon.section.chunks_rates"),
@@ -334,6 +529,8 @@ object ArgonPages {
             minAck,
             unackBatches,
             clientBoost,
+            workers,
+            compression,
             defaultExpanded = false
         )
 
@@ -343,6 +540,12 @@ object ArgonPages {
             subToggle("argon.chunks.priority", "chunks_priority", { ChunkLoadConfig.chunkPriority }, { ChunkLoadConfig.chunkPriority = it }, OptionImpact.MEDIUM, ApplyEffect.INSTANT),
             subToggle("argon.chunks.network_adapt", "chunks_network_adapt", { ChunkLoadConfig.networkAdaptation }, { ChunkLoadConfig.networkAdaptation = it }, OptionImpact.LOW, ApplyEffect.INSTANT),
             subToggle("argon.chunks.fair_share", "chunks_fair_share", { ChunkLoadConfig.fairShare }, { ChunkLoadConfig.fairShare = it }, OptionImpact.LOW, ApplyEffect.INSTANT),
+            subToggle("argon.chunks.parallel_tasks", "chunks_parallel_tasks", { ChunkLoadConfig.parallelStatusTasks }, { ChunkLoadConfig.parallelStatusTasks = it }, OptionImpact.HIGH, ApplyEffect.INSTANT),
+            subToggle("argon.chunks.velocity_cone", "chunks_velocity_cone", { ChunkLoadConfig.velocityConeScheduler }, { ChunkLoadConfig.velocityConeScheduler = it }, OptionImpact.HIGH, ApplyEffect.INSTANT),
+            subToggle("argon.chunks.adaptive_gov", "chunks_adaptive_gov", { ChunkLoadConfig.adaptiveGovernor }, { ChunkLoadConfig.adaptiveGovernor = it }, OptionImpact.HIGH, ApplyEffect.INSTANT),
+            subToggle("argon.chunks.client_pacing", "chunks_client_pacing", { ChunkLoadConfig.clientPacing }, { ChunkLoadConfig.clientPacing = it }, OptionImpact.MEDIUM, ApplyEffect.INSTANT),
+            subToggle("argon.chunks.prefer_p_cores", "chunks_prefer_p_cores", { ChunkLoadConfig.preferPCores }, { ChunkLoadConfig.preferPCores = it }, OptionImpact.MEDIUM, ApplyEffect.INSTANT),
+            subToggle("argon.chunks.fast_saving", "chunks_fast_saving", { ChunkLoadConfig.fastAsyncSaving }, { ChunkLoadConfig.fastAsyncSaving = it }, OptionImpact.MEDIUM, ApplyEffect.INSTANT),
             subToggle("argon.chunks.skip_light", "chunks_skip_light", { ChunkLoadConfig.skipLightWait }, { ChunkLoadConfig.skipLightWait = it }, OptionImpact.HIGH, ApplyEffect.INSTANT),
             subToggle("argon.chunks.skip_sync", "chunks_skip_sync", { ChunkLoadConfig.skipSendSync }, { ChunkLoadConfig.skipSendSync = it }, OptionImpact.HIGH, ApplyEffect.INSTANT),
             subToggle("argon.chunks.compat", "chunks_compat", { ChunkLoadConfig.compatibilityMode }, { ChunkLoadConfig.compatibilityMode = it }, OptionImpact.NONE, ApplyEffect.INSTANT),
@@ -350,7 +553,41 @@ object ArgonPages {
             columns = 2
         )
 
-        return featureOption(ArgonFeatures.FAST_CHUNK_LOADING, "argon.chunks.master", "argon.feature.fast_chunk_loading.summary", "argon.chunks.master.desc", listOf(rates, toggles)).build()
+        return featureOption(ArgonFeatures.FAST_CHUNK_LOADING, "argon.chunks.master", "argon.chunks.master.desc", listOf(rates, toggles)).build()
+    }
+
+    private fun createPregenOption(): Option<Boolean> {
+        val batchSize = Option.builder<Int>()
+            .id("pregen_batch_size")
+            .name(Component.translatable("argon.pregen.batch_size"))
+            .tooltip(Component.translatable("argon.pregen.batch_size.desc"))
+            .control(SliderControl.of(PregenConfig.batchSizeBlocks, 256, 4096, 128))
+            .binding({ PregenConfig.batchSizeBlocks }, { PregenConfig.batchSizeBlocks = it })
+            .defaultValue(PregenConfig.DEFAULT_BATCH_SIZE)
+            .applyEffect(ApplyEffect.INSTANT)
+            .impact(OptionImpact.HIGH)
+            .build()
+
+        val threads = Option.builder<Int>()
+            .id("pregen_threads")
+            .name(Component.translatable("argon.pregen.threads"))
+            .tooltip(Component.translatable("argon.pregen.threads.desc"))
+            .control(SliderControl.of(PregenConfig.threads, 0, 32, 1))
+            .binding({ PregenConfig.threads }, { PregenConfig.threads = it })
+            .defaultValue(0)
+            .applyEffect(ApplyEffect.INSTANT)
+            .impact(OptionImpact.HIGH)
+            .build()
+
+        val children = listOf<Option<*>>(
+            batchSize,
+            threads,
+            subToggle("argon.pregen.parallel_steps", "pregen_parallel_steps", { PregenConfig.parallelSteps }, { PregenConfig.parallelSteps = it }, OptionImpact.HIGH, ApplyEffect.INSTANT),
+            subToggle("argon.pregen.skip_existing", "pregen_skip_existing", { PregenConfig.skipExistingChunks }, { PregenConfig.skipExistingChunks = it }, OptionImpact.LOW, ApplyEffect.INSTANT),
+            subToggle("argon.pregen.release_memory", "pregen_release_memory", { PregenConfig.releaseMemoryEachBatch }, { PregenConfig.releaseMemoryEachBatch = it }, OptionImpact.MEDIUM, ApplyEffect.INSTANT)
+        )
+
+        return featureOption(ArgonFeatures.WORLD_PREGENERATOR, "argon.pregen.master", "argon.pregen.master.desc", children).build()
     }
 
     private fun createResourcePacksOption(): Option<Boolean> {
@@ -362,7 +599,7 @@ object ArgonPages {
             subToggle("argon.pack.keep_selected", "pack_keep_selected", { PackConfig.keepSelectedPacks }, { PackConfig.keepSelectedPacks = it }, OptionImpact.LOW, ApplyEffect.INSTANT)
         )
 
-        return featureOption(ArgonFeatures.FAST_RESOURCE_PACKS, "argon.pack.master", "argon.feature.fast_resource_packs.summary", "argon.pack.master.desc", children).build()
+        return featureOption(ArgonFeatures.FAST_RESOURCE_PACKS, "argon.pack.master", "argon.pack.master.desc", children).build()
     }
 
     private fun createStartupOption(): Option<Boolean> {
@@ -373,7 +610,7 @@ object ArgonPages {
             subToggle("argon.startup.timer", "startup_timer", { StartupConfig.showStartupTime }, { StartupConfig.showStartupTime = it }, OptionImpact.NONE, ApplyEffect.INSTANT)
         )
 
-        return featureOption(ArgonFeatures.FAST_STARTUP, "argon.startup.master", "argon.feature.fast_startup.summary", "argon.startup.master.desc", children).build()
+        return featureOption(ArgonFeatures.FAST_STARTUP, "argon.startup.master", "argon.startup.master.desc", children).build()
     }
 
     private fun subToggle(
@@ -478,7 +715,7 @@ object ArgonPages {
             columns = 2
         )
 
-        return featureOption(ArgonFeatures.OPTIMIZE_BLOCK_ENTITIES, "argon.props.master", "argon.feature.optimize_block_entities.summary", "argon.props.master.desc", listOf(renderDist, containers, decor, lightingAndCompat)).build()
+        return featureOption(ArgonFeatures.OPTIMIZE_BLOCK_ENTITIES, "argon.props.master", "argon.props.master.desc", listOf(renderDist, containers, decor, lightingAndCompat)).build()
     }
 
     private fun propToggle(

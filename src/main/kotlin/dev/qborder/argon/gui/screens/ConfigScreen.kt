@@ -1,6 +1,7 @@
 package dev.qborder.argon.gui.screens
 
 import dev.qborder.argon.cfg.ApplyEffect
+import dev.qborder.argon.cfg.ArgonFeatures
 import dev.qborder.argon.cfg.ConfigRegistry
 import dev.qborder.argon.cfg.ConfigStore
 import dev.qborder.argon.cfg.FeatureRegistry
@@ -19,6 +20,7 @@ import dev.qborder.argon.gui.render.Icon
 import dev.qborder.argon.gui.render.Tooltip
 import dev.qborder.argon.gui.render.UIRenderer
 import dev.qborder.argon.gui.render.blur.ArgonBlurRenderer
+import dev.qborder.argon.gui.widgets.ArgonToast
 import dev.qborder.argon.gui.widgets.BackButton
 import dev.qborder.argon.gui.widgets.Button
 import dev.qborder.argon.gui.widgets.ButtonVariant
@@ -27,9 +29,12 @@ import dev.qborder.argon.gui.widgets.Modal
 import dev.qborder.argon.gui.widgets.SearchWidget
 import dev.qborder.argon.util.ChunkReloadUtil
 import dev.qborder.argon.util.ScreenUtil
+import com.mojang.blaze3d.platform.InputConstants
+import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.CharacterEvent
+import net.minecraft.client.input.KeyEvent
 import net.minecraft.network.chat.Component
 import kotlin.math.max
 import kotlin.math.min
@@ -76,11 +81,13 @@ class ConfigScreen(private val parent: Screen?) : Screen(Component.translatable(
 
     private var activeModal: Modal? = null
     private var focusedOption: Option<*>? = null
+    private var blurredThisFrame = false
 
     private var hasChanges = false
     private var applyFlashUntil = 0L
     private var pendingRestart = false
     private var lastApplyFlashState = false
+    private var lastDirtyCount = -1
 
     private var activeNavStyle = UiConfig.navStyle
     private var activeSearchStyle = UiConfig.searchStyle
@@ -121,6 +128,7 @@ class ConfigScreen(private val parent: Screen?) : Screen(Component.translatable(
         InputPoller.reset()
         activeNavStyle = UiConfig.navStyle
         activeSearchStyle = UiConfig.searchStyle
+        Colors.applyPreset(UiConfig.accentPreset)
         pendingRestart = IconButton.pendingRestart
         if (!UiConfig.settingsViewed) {
             UiConfig.settingsViewed = true
@@ -150,6 +158,10 @@ class ConfigScreen(private val parent: Screen?) : Screen(Component.translatable(
 
         setupListeners()
         recalcScroll()
+
+        if (activeModal == null && ChangelogModal.shouldShowOnOpen()) {
+            activeModal = ChangelogModal.createModal { ChangelogModal.markSeen() }
+        }
     }
 
     private fun computeLayout() {
@@ -404,11 +416,22 @@ class ConfigScreen(private val parent: Screen?) : Screen(Component.translatable(
 
     private fun switchPage(index: Int) {
         if (index == activePage) return
+        val view = pageStack.current()
+        view.pageScrolls[activePage] = scroll.scrollOffset to scroll.targetScroll
         activePage = index
-        scroll.reset()
         focusedOption = null
         OptionRenderer.clearHover()
         recalcScroll()
+        val saved = view.pageScrolls[index]
+        if (saved != null) {
+            val clampedOffset = saved.first.coerceIn(0f, scroll.maxScroll.coerceAtLeast(0f))
+            val clampedTarget = saved.second.coerceIn(0f, scroll.maxScroll.coerceAtLeast(0f))
+            scroll.scrollOffset = clampedOffset
+            scroll.targetScroll = clampedTarget
+            scroll.killVelocity()
+        } else {
+            scroll.reset()
+        }
         for ((i, btn) in tabBtns.withIndex()) btn.selected = i == activePage
         tabBtns.getOrNull(activePage)?.let {
             tabIndicatorTargetPos = if (isTopbar) it.x.toFloat() else it.y.toFloat()
@@ -428,7 +451,7 @@ class ConfigScreen(private val parent: Screen?) : Screen(Component.translatable(
     private fun createSettingsView(): PageView {
         val list = mutableListOf(
             AppearancePage.create { showResetConfirmModal() },
-            AboutPage.create()
+            AboutPage.create { activeModal = ChangelogModal.createModal() }
         )
         if (UiConfig.debugLogs) {
             list.add(
@@ -543,28 +566,36 @@ class ConfigScreen(private val parent: Screen?) : Screen(Component.translatable(
         }
 
         updateApplyButtonLabel()
+        drawFooterStatus(graphics)
         applyBtn.render(graphics, mouseX, mouseY)
         doneBtn.render(graphics, mouseX, mouseY)
         searchBar?.render(graphics, mouseX, mouseY)
 
         val tooltipTarget = drawContent(graphics, mouseX, mouseY)
         drawOverlays(graphics, mouseX, mouseY, tooltipTarget)
+        blurredThisFrame = false
     }
 
     override fun extractBlurredBackground(graphics: GuiGraphicsExtractor) {
+        blurredThisFrame = false
         val mode = UiConfig.blurMode
         if (mode == "off") {
             ArgonBlurRenderer.clearPanelBounds()
             return
         }
+        if (modalActive()) {
+            return
+        }
         if (mode == "vanilla") {
             ArgonBlurRenderer.clearPanelBounds()
             super.extractBlurredBackground(graphics)
+            blurredThisFrame = true
             return
         }
         val scale = minecraft.window.guiScale.toDouble()
         ArgonBlurRenderer.setPanelBounds(panelX, panelY, panelW, panelH, scale, 2f)
         graphics.blurBeforeThisStratum()
+        blurredThisFrame = true
     }
 
     private fun drawBackground(graphics: GuiGraphicsExtractor) {
@@ -711,16 +742,50 @@ class ConfigScreen(private val parent: Screen?) : Screen(Component.translatable(
 
         activeModal?.let {
             if (it.isDismissed()) { activeModal = null; return }
+            if (UiConfig.blurMode != "off" && !blurredThisFrame) {
+                val b = it.bounds(width, height)
+                if (ArgonBlurRenderer.isCustomModeActive()) {
+                    val scale = minecraft.window.guiScale.toDouble()
+                    ArgonBlurRenderer.setPanelBounds(b[0], b[1], b[2], b[3], scale, 2f)
+                } else {
+                    ArgonBlurRenderer.clearPanelBounds()
+                }
+                graphics.nextStratum()
+                graphics.blurBeforeThisStratum()
+                blurredThisFrame = true
+            }
             it.render(graphics, width, height, mouseX, mouseY)
         }
     }
 
+    private fun drawFooterStatus(graphics: GuiGraphicsExtractor) {
+        if (!pendingRestart) return
+        val baseX = if (isTopbar) panelX + 10 else contentX + 10
+        val maxW = (applyBtn.x - baseX - 10).coerceAtLeast(0)
+        if (maxW < 40) return
+        val dotY = panelY + panelH - FOOTER_H + (FOOTER_H - 5) / 2
+        UIRenderer.fillCutRect(graphics, baseX, dotY, 5, 5, Colors.WARNING)
+        val label = UIRenderer.ellipsize(Component.translatable("argon.footer.restart_pending").string, maxW - 10)
+        val textY = UIRenderer.textCenterY(panelY + panelH - FOOTER_H, FOOTER_H)
+        UIRenderer.drawText(graphics, label, baseX + 10, textY, Colors.WARNING)
+    }
+
     private fun updateApplyButtonLabel() {
         val flashing = System.currentTimeMillis() < applyFlashUntil
+        val dirtyCount = if (hasChanges) pageStack.allPages().sumOf { p -> p.getAllOptions().count { it.hasChanged } } else 0
         applyBtn.dirty = hasChanges && !flashing
-        if (flashing == lastApplyFlashState) return
+        if (flashing == lastApplyFlashState && dirtyCount == lastDirtyCount) return
         lastApplyFlashState = flashing
-        applyBtn.label = if (flashing) Component.translatable("argon.button.applied") else Component.translatable("argon.button.apply")
+        lastDirtyCount = dirtyCount
+        val label = when {
+            flashing -> Component.translatable("argon.button.applied")
+            dirtyCount > 0 -> Component.translatable("argon.button.apply_count", dirtyCount)
+            else -> Component.translatable("argon.button.apply")
+        }
+        applyBtn.label = label
+        val targetW = max(60, UIRenderer.textWidth(label) + 16)
+        applyBtn.w = targetW
+        applyBtn.x = doneBtn.x - 8 - targetW
     }
 
     private fun renderGroups(graphics: GuiGraphicsExtractor, groups: List<OptionGroup>, mouseX: Int, mouseY: Int): Option<*>? {
@@ -782,6 +847,7 @@ class ConfigScreen(private val parent: Screen?) : Screen(Component.translatable(
                 }
             })
         }
+        EntryAnimation.updateRowCount(rowIndex)
         return tooltipTarget
     }
 
@@ -798,6 +864,12 @@ class ConfigScreen(private val parent: Screen?) : Screen(Component.translatable(
     override fun shouldCloseOnEsc(): Boolean = false
 
     override fun mouseScrolled(mouseX: Double, mouseY: Double, horizontalAmount: Double, verticalAmount: Double): Boolean {
+        activeModal?.let {
+            if (!it.isDismissed()) {
+                return it.mouseScrolled(mouseX, mouseY, verticalAmount)
+            }
+            activeModal = null
+        }
         if (mouseX >= contentX && mouseX < contentX + contentW && mouseY >= contentY && mouseY < contentY + contentH) {
             if (scroll.maxScroll <= 0f && scroll.scrollOffset <= 0.5f && scroll.targetScroll <= 0.5f) return true
             scroll.applyWheelImpulse(verticalAmount.toFloat())
@@ -936,11 +1008,66 @@ class ConfigScreen(private val parent: Screen?) : Screen(Component.translatable(
         }
     }
 
-    private fun handleKeyPress(keyCode: Int, scanCode: Int, modifiers: Int) {
-        if (searchBar?.keyPress(keyCode, scanCode, modifiers) == true) return
-        val opt = focusedOption ?: return
-        @Suppress("UNCHECKED_CAST")
-        (opt.control as Control<Any>).keyPress(keyCode, scanCode, modifiers)
+    override fun keyPressed(event: KeyEvent): Boolean {
+        if (event.isEscape()) {
+            activeModal?.let {
+                it.keyPress(KeyCodes.ESCAPE)
+                if (it.isDismissed()) activeModal = null
+                return true
+            }
+            if (searchBar?.isFocused() == true) searchBar?.keyPress(KeyCodes.ESCAPE, 0, event.modifiers())
+            else if (pageStack.canGoBack()) navigateBack()
+            else if (hasChanges) showUnsavedChangesModal()
+            else onClose()
+            return true
+        }
+        if (modalActive()) return true
+
+        val key = event.input()
+        if (event.hasControlDownWithQuirk()) {
+            when (key) {
+                InputConstants.KEY_F -> {
+                    if (searchBar?.isFocused() != true) {
+                        searchBar?.focus()
+                        return true
+                    }
+                }
+                InputConstants.KEY_S -> {
+                    if (hasChanges) applyChanges()
+                    return true
+                }
+            }
+        }
+
+        val bar = searchBar
+        if (bar != null && bar.isFocused()) {
+            if (event.isSelectAll()) {
+                bar.selectAll()
+                return true
+            }
+            if (event.isCopy()) {
+                val sel = bar.getSelectedText()
+                if (sel.isNotEmpty()) Minecraft.getInstance().keyboardHandler.clipboard = sel
+                return true
+            }
+            if (event.isCut()) {
+                val cut = bar.cutSelection()
+                if (cut.isNotEmpty()) Minecraft.getInstance().keyboardHandler.clipboard = cut
+                return true
+            }
+            if (event.isPaste()) {
+                bar.insertText(Minecraft.getInstance().keyboardHandler.clipboard)
+                return true
+            }
+            if (bar.keyPress(key, 0, event.modifiers(), event.hasShiftDown())) return true
+        }
+
+        val opt = focusedOption
+        if (opt != null) {
+            @Suppress("UNCHECKED_CAST")
+            if ((opt.control as Control<Any>).keyPress(key, 0, event.modifiers())) return true
+        }
+        return super.keyPressed(event)
     }
 
     override fun charTyped(event: CharacterEvent): Boolean {
@@ -972,6 +1099,7 @@ class ConfigScreen(private val parent: Screen?) : Screen(Component.translatable(
         ConfigStore.saveAll()
         ConfigRegistry.saveAll()
         UiConfig.save()
+        Colors.applyPreset(UiConfig.accentPreset)
 
         if (UiConfig.debugLogs != prevDebug && pageStack.canGoBack()) {
             val prevActive = activePage
@@ -999,6 +1127,11 @@ class ConfigScreen(private val parent: Screen?) : Screen(Component.translatable(
         if (needsRestart) {
             pendingRestart = true
             IconButton.pendingRestart = true
+            ArgonToast.warning(
+                Component.translatable("argon.toast.restart.title"),
+                Component.translatable("argon.toast.restart.body"),
+                ArgonToast.RESTART_TOKEN
+            )
         }
         if (needsReload) ChunkReloadUtil.reloadVisible()
         hasChanges = false
@@ -1015,14 +1148,18 @@ class ConfigScreen(private val parent: Screen?) : Screen(Component.translatable(
             .action(Component.translatable("argon.modal.cancel"), ButtonVariant.GHOST) { }
             .action(Component.translatable("argon.modal.reset.confirm"), ButtonVariant.DANGER) {
                 var restartChanged = false
+                var reloadChanged = false
                 for (feature in FeatureRegistry.all()) {
-                    if (feature.isEnabled() != feature.defaultVal() && feature.needsRestart()) {
-                        restartChanged = true
+                    if (feature.isEnabled() != feature.defaultVal()) {
+                        if (feature.needsRestart()) restartChanged = true
+                        if (feature.effect() == ApplyEffect.RELOAD_CHUNKS) reloadChanged = true
                     }
                     feature.reset()
                 }
                 ConfigRegistry.resetAll()
+                ArgonFeatures.syncFromConfigs()
                 ConfigStore.saveAll()
+                ConfigRegistry.saveAll()
                 for (page in pageStack.allPages()) {
                     for (opt in page.getAllOptions()) {
                         opt.refresh()
@@ -1033,6 +1170,14 @@ class ConfigScreen(private val parent: Screen?) : Screen(Component.translatable(
                 if (restartChanged) {
                     pendingRestart = true
                     IconButton.pendingRestart = true
+                    ArgonToast.warning(
+                        Component.translatable("argon.toast.restart.title"),
+                        Component.translatable("argon.toast.restart.body"),
+                        ArgonToast.RESTART_TOKEN
+                    )
+                }
+                if (reloadChanged) {
+                    ChunkReloadUtil.reloadVisible()
                 }
                 hasChanges = false
                 applyBtn.enabled = false
@@ -1052,12 +1197,17 @@ class ConfigScreen(private val parent: Screen?) : Screen(Component.translatable(
     }
 
     private fun closeWithoutConfirm() {
+        Colors.applyPreset(UiConfig.accentPreset)
         ArgonBlurRenderer.clearPanelBounds()
         Tooltip.reset()
         ScreenUtil.open(parent)
     }
 
     override fun onClose() {
+        if (hasChanges) {
+            showUnsavedChangesModal()
+            return
+        }
         closeWithoutConfirm()
     }
 
@@ -1066,7 +1216,7 @@ class ConfigScreen(private val parent: Screen?) : Screen(Component.translatable(
             .title(Component.translatable("argon.modal.unsaved.title"))
             .titleColor(Colors.WARNING)
             .description(Component.translatable("argon.modal.unsaved.body"))
-            .action(Component.translatable("argon.modal.unsaved.discard"), ButtonVariant.DANGER) { onClose() }
+            .action(Component.translatable("argon.modal.unsaved.discard"), ButtonVariant.DANGER) { closeWithoutConfirm() }
             .action(Component.translatable("argon.modal.unsaved.save_close"), ButtonVariant.DEFAULT) { applyChanges(); closeWithoutConfirm() }
             .dismissOnOutsideClick(false)
             .build()
@@ -1095,41 +1245,5 @@ class ConfigScreen(private val parent: Screen?) : Screen(Component.translatable(
             if (modalActive()) return
             handleMouseDrag(mx, my, dx, dy)
         }
-        override fun onEsc() {
-            activeModal?.let {
-                it.keyPress(KeyCodes.ESCAPE)
-                if (it.isDismissed()) activeModal = null
-                return
-            }
-            if (searchBar?.isFocused() == true) searchBar?.keyPress(KeyCodes.ESCAPE, 0, 0)
-            else if (pageStack.canGoBack()) navigateBack()
-            else if (hasChanges) showUnsavedChangesModal()
-            else onClose()
-        }
-        override fun onKeyPress(keyCode: Int, scanCode: Int, modifiers: Int) {
-            if (modalActive()) return
-            handleKeyPress(keyCode, scanCode, modifiers)
-        }
-        override fun onSearchKey(keyCode: Int) {
-            if (modalActive()) return
-            searchBar?.keyPress(keyCode, 0, 0)
-        }
-        override fun onCharTyped(chr: Char) {
-            if (modalActive()) return
-            searchBar?.charTyped(chr, 0)
-        }
-        override fun onSearchFocus() {
-            if (modalActive()) return
-            searchBar?.focus()
-        }
-        override fun onSelectAll() {
-            if (modalActive()) return
-            searchBar?.selectAll()
-        }
-        override fun onSave() {
-            if (modalActive()) return
-            if (hasChanges) applyChanges()
-        }
-        override fun isSearchFocused(): Boolean = searchBar?.isFocused() == true
     }
 }

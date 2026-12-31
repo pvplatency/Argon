@@ -28,9 +28,11 @@ class CyclingControl<T>(
         UIRenderer.fill(context, btnX, btnY, btnW, btnH, Colors.lerp(0xFF1E1E1E.toInt(), 0xFF2A2A2A.toInt(), m))
         UIRenderer.fill(context, btnX, btnY + btnH - 2, btnW, 2, Colors.lerp(Colors.ACCENT_DIM, Colors.ACCENT, m))
 
-        val text = displayer(value)
+        val arrowPad = 12
+        val innerW = (btnW - arrowPad * 2).coerceAtLeast(16)
+        val text = UIRenderer.ellipsize(displayer(value), innerW)
         val textY = UIRenderer.textCenterY(btnY, btnH)
-        UIRenderer.drawText(context, text, btnX + (btnW - UIRenderer.textWidth(text)) / 2, textY, Colors.lerp(Colors.FOREGROUND_DIM, Colors.FOREGROUND, m))
+        UIRenderer.drawText(context, text, btnX + arrowPad + (innerW - UIRenderer.textWidth(text)) / 2, textY, Colors.lerp(Colors.FOREGROUND_DIM, Colors.FOREGROUND, m))
 
         val arrowColor = Colors.lerp(0xFF555555.toInt(), Colors.ACCENT, m)
         UIRenderer.drawText(context, "◀", btnX + 3, textY, arrowColor)

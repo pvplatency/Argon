@@ -11,6 +11,7 @@ import net.minecraft.client.gui.components.Button
 import net.minecraft.client.gui.components.Renderable
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.contents.TranslatableContents
 import kotlin.math.abs
 
 object IconButton {
@@ -150,7 +151,12 @@ object IconButton {
     }
 
     fun findButton(screen: Screen, vararg keywords: String): Button? {
-        return (screen as ScreenAccessor).`argon$getRenderables`().filterIsInstance<Button>().find { btn ->
+        val buttons = (screen as ScreenAccessor).`argon$getRenderables`().filterIsInstance<Button>()
+        buttons.find { btn ->
+            val key = (btn.getMessage().contents as? TranslatableContents)?.key ?: return@find false
+            keywords.any { key.equals(it, ignoreCase = true) }
+        }?.let { return it }
+        return buttons.find { btn ->
             val msg = btn.getMessage().string.lowercase()
             keywords.any { msg.contains(it.lowercase()) }
         }

@@ -10,12 +10,16 @@ import net.minecraft.network.chat.Component
 import kotlin.math.max
 
 class ActionControl(
-    private val label: Component,
+    private val labelProvider: () -> Component,
     private val onClick: () -> Unit
 ) : AbstractControl<Boolean>(false) {
+    constructor(label: Component, onClick: () -> Unit) : this({ label }, onClick)
+
     private val hover = HoverState()
+    private val currentLabel: Component get() = labelProvider()
 
     override fun render(context: GuiGraphicsExtractor, x: Int, y: Int, w: Int, h: Int, mouseX: Int, mouseY: Int, focused: Boolean) {
+        val label = currentLabel
         val btnW = max(UIRenderer.textWidth(label) + BTN_PADDING * 2, MIN_BTN_WIDTH)
         val btnH = OptionRenderer.CONTROL_BTN_HEIGHT
         val btnX = x + w - btnW - OptionRenderer.CONTROL_PADDING
@@ -36,6 +40,7 @@ class ActionControl(
 
     override fun mouseClick(x: Int, y: Int, w: Int, h: Int, mouseX: Int, mouseY: Int, button: Int): Boolean {
         if (button != 0) return false
+        val label = currentLabel
         val btnW = max(UIRenderer.textWidth(label) + BTN_PADDING * 2, MIN_BTN_WIDTH)
         val btnH = OptionRenderer.CONTROL_BTN_HEIGHT
         val btnX = x + w - btnW - OptionRenderer.CONTROL_PADDING
@@ -48,12 +53,13 @@ class ActionControl(
         return false
     }
 
-    override fun getDisplayValue(): Component = label
-    override fun formatValue(value: Boolean): Component = label
+    override fun getDisplayValue(): Component = currentLabel
+    override fun formatValue(value: Boolean): Component = currentLabel
 
     companion object {
         private const val BTN_PADDING = 10
         private const val MIN_BTN_WIDTH = 50
         fun of(label: Component, onClick: () -> Unit): ActionControl = ActionControl(label, onClick)
+        fun dynamic(labelProvider: () -> Component, onClick: () -> Unit): ActionControl = ActionControl(labelProvider, onClick)
     }
 }

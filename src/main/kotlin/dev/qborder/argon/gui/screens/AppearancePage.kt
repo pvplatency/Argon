@@ -2,6 +2,7 @@ package dev.qborder.argon.gui.screens
 
 import dev.qborder.argon.cfg.ApplyEffect
 import dev.qborder.argon.cfg.UiConfig
+import dev.qborder.argon.gui.options.AccentSwatchControl
 import dev.qborder.argon.gui.options.ActionControl
 import dev.qborder.argon.gui.options.CyclingControl
 import dev.qborder.argon.gui.options.Option
@@ -9,11 +10,25 @@ import dev.qborder.argon.gui.options.OptionGroup
 import dev.qborder.argon.gui.options.OptionPage
 import dev.qborder.argon.gui.options.SliderControl
 import dev.qborder.argon.gui.options.TickBoxControl
+import dev.qborder.argon.gui.render.Colors
 import net.minecraft.network.chat.Component
 
 object AppearancePage {
 
     fun create(onResetAll: () -> Unit): OptionPage {
+        val blurModeOption = Option.builder<String>()
+            .id("ui_blur_mode")
+            .name(Component.translatable("argon.option.ui.blur_mode.name"))
+            .tooltip(Component.translatable("argon.option.ui.blur_mode.desc"))
+            .control(
+                CyclingControl.of(UiConfig.blurMode, listOf("off", "vanilla", "gaussian", "liquid_glass")) {
+                    Component.translatable("argon.option.ui.blur_mode.$it").string
+                }
+            )
+            .binding({ UiConfig.blurMode }, { UiConfig.blurMode = it })
+            .applyEffect(ApplyEffect.INSTANT)
+            .build()
+
         val layout = OptionGroup.builder()
             .name(Component.translatable("argon.group.layout"))
             .option(
@@ -54,17 +69,15 @@ object AppearancePage {
                     .applyEffect(ApplyEffect.INSTANT)
                     .build()
             )
+            .option(blurModeOption)
             .option(
                 Option.builder<String>()
-                    .id("ui_blur_mode")
-                    .name(Component.translatable("argon.option.ui.blur_mode.name"))
-                    .tooltip(Component.translatable("argon.option.ui.blur_mode.desc"))
-                    .control(
-                        CyclingControl.of(UiConfig.blurMode, listOf("off", "vanilla", "gaussian", "liquid_glass")) {
-                            Component.translatable("argon.option.ui.blur_mode.$it").string
-                        }
-                    )
-                    .binding({ UiConfig.blurMode }, { UiConfig.blurMode = it })
+                    .id("ui_accent_preset")
+                    .name(Component.translatable("argon.option.ui.accent_preset.name"))
+                    .tooltip(Component.translatable("argon.option.ui.accent_preset.desc"))
+                    .control(AccentSwatchControl.of(UiConfig.accentPreset) { Colors.applyPreset(it) })
+                    .binding({ UiConfig.accentPreset }, { UiConfig.accentPreset = it; Colors.applyPreset(it) })
+                    .defaultValue("argon")
                     .applyEffect(ApplyEffect.INSTANT)
                     .build()
             )
@@ -75,6 +88,7 @@ object AppearancePage {
                     .tooltip(Component.translatable("argon.option.ui.blur_radius.desc"))
                     .control(SliderControl.of(UiConfig.blurRadius, 4, 24, 1))
                     .binding({ UiConfig.blurRadius }, { UiConfig.blurRadius = it })
+                    .enabled { blurModeOption.value == "gaussian" || blurModeOption.value == "liquid_glass" }
                     .applyEffect(ApplyEffect.INSTANT)
                     .build()
             )

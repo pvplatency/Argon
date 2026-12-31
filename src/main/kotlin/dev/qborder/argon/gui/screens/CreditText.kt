@@ -20,7 +20,13 @@ object CreditText {
             .orElse("?")
     }
 
-    private val THEME_RGB = Colors.THEME and 0x00FFFFFF
+    private val modAuthor: String by lazy {
+        FabricLoader.getInstance()
+            .getModContainer("argon")
+            .flatMap { it.metadata.authors.firstOrNull()?.let { person -> java.util.Optional.of(person.name) } ?: java.util.Optional.empty() }
+            .orElse("?")
+    }
+
     private const val LINE_HEIGHT = 12
     private const val BOTTOM_MARGIN_TITLE = 20
     private const val BOTTOM_MARGIN_PAUSE = 10
@@ -70,8 +76,8 @@ object CreditText {
 
     private fun buildCreditText(showVersion: Boolean): Component {
         val base = Component.empty()
-            .append(Component.literal("Argon").withStyle { it.withColor(THEME_RGB) })
-            .append(Component.literal(" by qborder"))
+            .append(Component.literal("Argon").withStyle { it.withColor(Colors.THEME and 0x00FFFFFF) })
+            .append(Component.literal(" by $modAuthor"))
         return if (showVersion) base.append(Component.literal(" ($modVersion)")) else base
     }
 }
