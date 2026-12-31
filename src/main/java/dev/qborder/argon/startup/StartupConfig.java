@@ -1,19 +1,16 @@
 package dev.qborder.argon.startup;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import dev.qborder.argon.cfg.ArgonLog;
 import dev.qborder.argon.cfg.ArgonPaths;
+import dev.qborder.argon.cfg.ConfigIO;
 import dev.qborder.argon.cfg.ConfigRegistry;
 import java.io.IOException;
 import java.io.Reader;
-import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
 public final class StartupConfig {
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Path CONFIG_FILE = ArgonPaths.SETTINGS.resolve("startup.json");
 
     public static volatile boolean enabled = true;
@@ -25,39 +22,20 @@ public final class StartupConfig {
     private static boolean loaded;
     private static boolean dirty;
 
-    public static final ConfigRegistry.Module MODULE = new ConfigRegistry.Module() {
-        @Override
-        public String id() {
-            return "startup";
-        }
-
-        @Override
-        public void load() {
-            StartupConfig.load();
-        }
-
-        @Override
-        public void reload() {
+    public static final ConfigRegistry.Module MODULE = ConfigRegistry.module(
+        "startup",
+        StartupConfig::load,
+        () -> {
             loaded = false;
-            StartupConfig.load();
-        }
-
-        @Override
-        public void save() {
-            StartupConfig.save();
-        }
-
-        @Override
-        public void resetDefaults() {
-            StartupConfig.resetDefaults();
+            load();
+        },
+        StartupConfig::save,
+        () -> {
+            resetDefaults();
             dirty = true;
-        }
-
-        @Override
-        public boolean isDirty() {
-            return dirty;
-        }
-    };
+        },
+        () -> dirty
+    );
 
     private StartupConfig() {
     }
@@ -72,7 +50,7 @@ public final class StartupConfig {
             return;
         }
         try (Reader reader = Files.newBufferedReader(CONFIG_FILE, StandardCharsets.UTF_8)) {
-            Data data = GSON.fromJson(reader, Data.class);
+            Data data = ConfigIO.GSON.fromJson(reader, Data.class);
             if (data != null) {
                 enabled = data.enabled;
                 dedicatedReloadPool = data.dedicatedReloadPool;
@@ -93,14 +71,8 @@ public final class StartupConfig {
         data.resourceLookupCache = resourceLookupCache;
         data.fastStateLookup = fastStateLookup;
         data.showStartupTime = showStartupTime;
-        try {
-            Files.createDirectories(CONFIG_FILE.getParent());
-            try (Writer writer = Files.newBufferedWriter(CONFIG_FILE, StandardCharsets.UTF_8)) {
-                GSON.toJson(data, writer);
-            }
+        if (ConfigIO.writeJson(CONFIG_FILE, data)) {
             dirty = false;
-        } catch (IOException e) {
-            ArgonLog.warn("failed saving startup.json: {}", e.getMessage());
         }
     }
 

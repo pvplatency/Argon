@@ -7,6 +7,8 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.qborder.argon.pack.IndexedZipPack;
 import dev.qborder.argon.pack.PackConfig;
+import dev.qborder.argon.pack.ZipPackCache;
+import java.io.InputStream;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.Map;
@@ -16,6 +18,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import net.minecraft.server.packs.FilePackResources;
 import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.resources.IoSupplier;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -75,6 +78,24 @@ public abstract class FilePackResourcesMixin implements IndexedZipPack {
             return original.call(packType);
         }
         return cached.getOrDefault(packType.getDirectory(), Collections.emptySet());
+    }
+
+    @WrapOperation(
+        method = {"getResource", "listResources"},
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/server/packs/resources/IoSupplier;create(Ljava/util/zip/ZipFile;Ljava/util/zip/ZipEntry;)Lnet/minecraft/server/packs/resources/IoSupplier;"
+        )
+    )
+    private IoSupplier<InputStream> argon$cachedZipOpen(
+        ZipFile zip,
+        ZipEntry entry,
+        Operation<IoSupplier<InputStream>> original
+    ) {
+        if (!PackConfig.isZipIndexActive()) {
+            return original.call(zip, entry);
+        }
+        return () -> ZipPackCache.open(zip, entry);
     }
 
     @Inject(method = "close", at = @At("HEAD"))

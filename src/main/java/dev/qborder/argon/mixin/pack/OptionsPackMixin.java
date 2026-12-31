@@ -1,7 +1,12 @@
 package dev.qborder.argon.mixin.pack;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.qborder.argon.pack.PackConfig;
+import dev.qborder.argon.pack.PackSelectionState;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.repository.PackRepository;
@@ -32,5 +37,19 @@ public abstract class OptionsPackMixin {
                 }
             }
         }
+    }
+
+    @WrapOperation(
+        method = "updateResourcePacks",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/Minecraft;reloadResourcePacks()Ljava/util/concurrent/CompletableFuture;"
+        )
+    )
+    private CompletableFuture<Void> argon$skipUnchangedPackReload(Minecraft mc, Operation<CompletableFuture<Void>> original) {
+        if (PackConfig.isKeepSelectedPacksActive() && PackSelectionState.UNCHANGED.get()) {
+            return CompletableFuture.completedFuture(null);
+        }
+        return original.call(mc);
     }
 }

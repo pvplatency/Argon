@@ -2,6 +2,7 @@ package dev.qborder.argon.mixin.startup;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.qborder.argon.pack.ZipPackCache;
 import dev.qborder.argon.startup.ReloadWorkers;
 import dev.qborder.argon.startup.StartupConfig;
 import java.util.concurrent.Executor;
@@ -24,6 +25,7 @@ public abstract class MinecraftReloadExecutorMixin {
     )
     private Executor argon$useReloadPool(TracingExecutor instance, String name, Operation<Executor> original) {
         if (StartupConfig.isDedicatedReloadPoolActive() && "resourceLoad".equals(name)) {
+            ZipPackCache.beginReload();
             return ReloadWorkers.getPool();
         }
         return original.call(instance, name);
